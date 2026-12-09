@@ -263,7 +263,8 @@
             totalChart.resize();
         });
 
-        async function fetchCSVWithFallback(repo, owner, maxLines = 1000) {
+        // 【终极修复】：直接下载全量文本，不再提前截断！
+        async function fetchCSVWithFallback(repo, owner) {
             const cacheBuster = new Date().getTime();
             const urls = [
                 `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${cacheBuster}`, 
@@ -274,35 +275,22 @@
             for (let u of urls) {
                 try {
                     const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 5000); 
+                    const timeoutId = setTimeout(() => controller.abort(), 8000); 
                     
                     const res = await fetch(u, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (!res.ok) continue;
                     
-                    const reader = res.body.getReader();
-                    const decoder = new TextDecoder('utf-8');
-                    let text = '';
-                    let done = false;
-                    
-                    while (!done) {
-                        const { value, done: readerDone } = await reader.read();
-                        done = readerDone;
-                        if (value) {
-                            text += decoder.decode(value, { stream: !done });
-                            // 增大截取余量，确保把完整的一次快照包含进去
-                            if (text.split('\n').length > maxLines) {
-                                reader.cancel(); 
-                                break;
-                            }
-                        }
-                    }
-                    
+                    const text = await res.text();
                     const lines = text.trim().split('\n');
+                    
+                    // 从后往前数，凑齐 5 次不同的采集时间就停止。
+                    // 因为一次抓取是 24 条，5次抓取大约是 120 行。这里给足 200 行的余量。
+                    const maxLines = 200; 
                     const header = lines[0].replace(/^\uFEFF/, '');
-                    // 截取最后 1000 行
                     const startIndex = Math.max(1, lines.length - maxLines);
                     const dataLines = lines.slice(startIndex);
+                    
                     if (dataLines.length === 0) return [];
                     
                     const headersArr = header.split(',');
@@ -338,7 +326,7 @@
             const owner = window.location.hostname.split('.')[0];
             
             try {
-                const rawData = await fetchCSVWithFallback(repo, owner, 1000);
+                const rawData = await fetchCSVWithFallback(repo, owner);
                 
                 if (rawData.length === 0) throw new Error("CSV 数据为空");
 
@@ -370,6 +358,8 @@
             const tbody = document.querySelector('#recentDeltaTable tbody');
             tbody.innerHTML = '';
             let recentRecords = [];
+            
+            // 这里的逻辑也是从最后一条（最新）往前找，精准取 5 次
             for (let i = allData.length - 1; i >= 0; i--) {
                 const snap = allData[i];
                 const row = snap.rows.find(r => r.star.includes('穆祉丞'));
