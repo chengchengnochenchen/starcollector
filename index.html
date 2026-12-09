@@ -46,7 +46,11 @@
         }
         h1 { color: var(--primary); text-align: center; margin-bottom: 5px; }
         .subtitle { text-align: center; color: #888; font-size: 14px; margin-bottom: 20px; }
+        
+        /* 加载状态提示 */
         .update-time { text-align: center; color: #ff6b81; font-size: 13px; font-weight: bold; margin-bottom: 15px; }
+        .loading-text { animation: blink 1.5s infinite; color: #999; font-weight: normal; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
         
         .filter-box { text-align: center; margin-bottom: 20px; display: flex; justify-content: center; gap: 8px;}
         input[type="text"] { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 220px; }
@@ -130,7 +134,6 @@
             padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; font-size: 14px; outline: none; color: #333; background: white; font-family: inherit; cursor: pointer;
         }
 
-        /* 移动端深度优化 */
         @media (max-width: 768px) {
             .container { padding: 10px; }
             th { font-size: 11px !important; padding: 8px 2px; white-space: nowrap; font-weight: bold; }
@@ -173,7 +176,10 @@
     <div class="container">
         <h1>星品观察台</h1>
         <div class="subtitle">实时数据与增幅对比看板</div>
-        <div class="update-time" id="lastUpdateTime">数据加载中...</div>
+        
+        <div class="update-time" id="lastUpdateTime">
+            <span class="loading-text">正在连接高速服务器，请稍候...</span>
+        </div>
 
         <div class="recent-delta-box">
             <div class="recent-delta-title">穆祉丞 · 最近5次更新</div>
@@ -186,7 +192,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td colspan="3">暂无数据</td></tr>
+                    <tr><td colspan="3" style="color:#999;">加载中...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -202,7 +208,9 @@
                     <th>排名</th><th>官宣日期</th><th>品牌 / 明星</th><th>心动数</th><th>时 / 日 增幅</th>
                 </tr>
             </thead>
-            <tbody></tbody>
+            <tbody>
+                <tr><td colspan="5" style="color:#999; padding: 20px;">正在拉取榜单数据...</td></tr>
+            </tbody>
         </table>
 
         <div class="chart-control">
@@ -233,7 +241,6 @@
             const width = window.innerWidth;
             const height = window.innerHeight;
             
-            // 【修改点】：找到最舒服的折中间距
             const xGap = 140; 
             const yGap = 100; 
             
@@ -257,25 +264,25 @@
             totalChart.resize();
         });
 
-        async function fetchCSV(url, maxLines = 400) {
+        // 【核心优化】：多线路竞速加载
+        async function fetchCSVWithFallback(repo, owner, maxLines = 400) {
+            // 使用多个 CDN 线路，一旦某条卡住 5 秒自动切下一条
             const urls = [
-                url.replace('raw.githubusercontent.com', 'fastly.jsdelivr.net'),
-                url 
+                `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`, // 国内极速
+                `https://gcore.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`,   // 备用 CDN
+                `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${new Date().getTime()}` // 官方源
             ];
             
             for (let u of urls) {
                 try {
                     const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 8000); 
+                    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5秒超时
                     
-                    const res = await fetch(u, { 
-                        headers: { 'Accept-Encoding': 'gzip' },
-                        signal: controller.signal
-                    });
+                    const res = await fetch(u, { signal: controller.signal });
                     clearTimeout(timeoutId);
-                    
                     if (!res.ok) continue;
                     
+                    // 流式读取，只读最后 400 行防卡顿
                     const reader = res.body.getReader();
                     const decoder = new TextDecoder('utf-8');
                     let text = '';
@@ -310,7 +317,7 @@
                     console.warn("线路加载失败，尝试备用...", e);
                 }
             }
-            throw new Error('所有线路加载失败，请刷新重试。');
+            throw new Error('所有线路加载失败');
         }
 
         function getWeekday(dateStr, yearStr) {
@@ -330,11 +337,12 @@
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`;
             
             try {
-                const rawData = await fetchCSV(rawUrl, 400);
+                const rawData = await fetchCSVWithFallback(repo, owner, 400);
                 
+                if (rawData.length === 0) throw new Error("CSV 数据为空");
+
                 rawData.forEach(row => {
                     const time = row['采集时间'];
                     if (!time) return;
@@ -354,8 +362,8 @@
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
-                document.getElementById('lastUpdateTime').textContent = "数据加载失败，请刷新重试。";
-                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请确认网络连接正常。</td></tr>';
+                document.getElementById('lastUpdateTime').innerHTML = '<span style="color:red;">数据加载失败，请切换网络或刷新重试</span>';
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red; padding: 20px;">网络超时或数据尚未生成。如果刚配置完，请去 GitHub 手动触发一次脚本。</td></tr>';
             }
         }
 
