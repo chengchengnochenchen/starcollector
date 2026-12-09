@@ -76,6 +76,9 @@
         
         .brand-name { font-weight: 600; font-size: 15px; color: #222; letter-spacing: 0.5px; }
         
+        /* 心动数字体缩小至 14px，去掉加粗 */
+        .count-value { font-size: 14px; color: #333; }
+
         .col-brand-star { text-align: left; padding-left: 20px; }
         .col-brand-star .merged-cell { justify-content: flex-start; }
 
@@ -83,10 +86,10 @@
         tr.muzhicheng-row td { font-weight: bold; color: #d6336c; }
         tr.muzhicheng-row .star-name { color: #b01e42; font-weight: bold; }
         tr.muzhicheng-row .star-name::before { background-color: #ff9a9e; }
+        tr.muzhicheng-row .count-value { color: #d6336c; }
         
         tr:hover { background-color: #fff5f7; }
         
-        /* 时增幅（橙色），日增幅（珊瑚粉：与标题一致） */
         .up-hour { color: #ff8c00; font-weight: bold; }
         .down-hour { color: #ff8c00; opacity: 0.7; font-weight: bold; }
         .up-day { color: #ff6b81; font-weight: bold; }
@@ -143,6 +146,8 @@
             .star-name::before { display: none; }
 
             .merged-cell span, .delta-group span, td { white-space: nowrap; }
+            
+            .count-value { font-size: 12px; } /* 手机端心动数进一步缩小 */
             
             .delta-group { flex-direction: column; gap: 2px; font-size: 11px; }
             .delta-divider { display: none; }
@@ -451,8 +456,8 @@
                                 <span class="star-name">${row.star}</span>
                             </div>
                         </td>
-                        <td style="font-weight: bold; color: #333;">
-                            ${row.count.toLocaleString()}
+                        <td>
+                            <span class="count-value">${row.count.toLocaleString()}</span>
                         </td>
                         <td>
                             <div class="delta-group">
