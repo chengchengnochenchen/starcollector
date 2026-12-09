@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>星品观察台 - 数据看板</title>
+    <title>星品观察台 - 穆祉丞专属看板</title>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <style>
         :root {
@@ -19,12 +19,12 @@
             padding: 20px;
         }
         .container {
-            max-width: 1200px;
+            max-width: 1100px;
             margin: 0 auto;
             background: white;
             border-radius: 12px;
             box-shadow: 0 4px 15px rgba(255, 107, 129, 0.15);
-            padding: 20px;
+            padding: 25px;
         }
         h1 {
             color: var(--primary);
@@ -52,22 +52,45 @@
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 30px;
+            text-align: center;
         }
         th, td {
-            padding: 12px;
-            text-align: center;
-            border-bottom: 1px solid #ffe3e9;
+            border: 1px solid #ffd1dc;
+            padding: 12px 8px;
         }
         th {
             background-color: var(--primary);
             color: white;
             font-weight: normal;
+            font-size: 14px;
+        }
+        /* 让合并后的单元格内部文字有层次感 */
+        .merged-cell {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1.4;
+        }
+        .merged-cell .sub-item {
+            font-size: 12px;
+            color: #555;
+            margin-top: 4px;
+        }
+        .star-name {
+            font-weight: bold;
+            font-size: 16px;
+            color: var(--primary);
         }
         tr:hover {
             background-color: #fff5f7;
         }
         .up { color: #ff4757; font-weight: bold; }
         .down { color: #2ed573; font-weight: bold; }
+        .delta-group { font-size: 15px; }
+        .delta-group span { display: block; margin: 3px 0; }
+        .delta-label { font-size: 12px; color: #888; margin-right: 5px; }
+        
         #chart {
             width: 100%;
             height: 400px;
@@ -77,23 +100,21 @@
 <body>
     <div class="container">
         <h1>星品观察台</h1>
-        <div class="subtitle">每小时心动数跟踪看板</div>
+        <div class="subtitle">实时数据看板</div>
         
         <div class="filter-box">
-            查找明星或品牌：<input type="text" id="searchInput" placeholder="输入 吴磊 或 品牌名" value="吴磊">
+            查找明星或品牌：<input type="text" id="searchInput" placeholder="输入明星名字" value="穆祉丞">
             <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer;">查询</button>
         </div>
 
         <table id="dataTable">
             <thead>
                 <tr>
-                    <th>排名</th>
-                    <th>排名变化</th>
-                    <th>品牌</th>
-                    <th>明星</th>
+                    <th>排名 (变化)</th>
+                    <th>周期 / 官宣日期</th>
+                    <th>品牌 / 明星</th>
                     <th>心动数</th>
-                    <th>小时增幅</th>
-                    <th>本日增幅</th>
+                    <th>增幅 (小时 / 本日)</th>
                 </tr>
             </thead>
             <tbody></tbody>
@@ -106,22 +127,17 @@
         let allSnapshots = [];
         let myChart = echarts.init(document.getElementById('chart'));
 
-        // 获取 GitHub 仓库的文件列表
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            
-            // 使用 GitHub API 获取 data 文件夹下的所有文件
             const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/data`;
+            
             try {
                 const res = await fetch(apiUrl);
                 const files = await res.json();
                 
-                // 过滤出 json 文件并排序
                 const jsonFiles = files.filter(f => f.name.endsWith('.json') && f.name.startsWith('snapshot_')).sort((a, b) => a.name.localeCompare(b.name));
-                
-                // 限制最多读取最近的 24 个文件，防止卡顿
-                const recentFiles = jsonFiles.slice(-24);
+                const recentFiles = jsonFiles.slice(-30); // 读最近30个快照
                 
                 for (let f of recentFiles) {
                     const rawRes = await fetch(f.download_url);
@@ -131,7 +147,7 @@
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
-                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="7">数据加载中或 GitHub API 请求受限，请稍后刷新。</td></tr>';
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败或接口受限，请刷新重试。</td></tr>';
             }
         }
 
@@ -142,11 +158,9 @@
             const currentData = allSnapshots[allSnapshots.length - 1];
             const prevData = allSnapshots.length > 1 ? allSnapshots[allSnapshots.length - 2] : null;
             
-            // 当天最早的一条数据（用于计算本日增幅）
             const todayStr = currentData.observed_at.split(' ')[0];
             const todayStartData = allSnapshots.find(s => s.observed_at.startsWith(todayStr));
 
-            // 1. 渲染表格
             const tbody = document.querySelector('#dataTable tbody');
             tbody.innerHTML = '';
             
@@ -154,7 +168,7 @@
             currentData.rows.forEach(row => {
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
 
-                // 计算排名变化
+                // 排名变化
                 let rankChange = '—';
                 let rankClass = '';
                 if (prevData) {
@@ -163,11 +177,11 @@
                         const diff = prevRow.rank - row.rank;
                         if (diff > 0) { rankChange = `↑${diff}`; rankClass = 'up'; }
                         else if (diff < 0) { rankChange = `↓${Math.abs(diff)}`; rankClass = 'down'; }
-                        else { rankChange = '-'; }
+                        else { rankChange = '持平'; }
                     }
                 }
 
-                // 计算小时增幅
+                // 小时增幅
                 let hourDelta = '—';
                 let hourClass = '';
                 if (prevData) {
@@ -180,7 +194,7 @@
                     }
                 }
 
-                // 计算本日增幅
+                // 本日增幅
                 let dayDelta = '—';
                 let dayClass = '';
                 if (todayStartData) {
@@ -193,48 +207,65 @@
                     }
                 }
 
+                // 合并渲染：将两列合并在一个 <td> 中使用 flex 布局上下排列，既美观又满足合并需求
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td>${row.rank}</td>
-                    <td class="${rankClass}">${rankChange}</td>
-                    <td>${row.brand}</td>
-                    <td><strong>${row.star}</strong></td>
-                    <td>${row.count.toLocaleString()}</td>
-                    <td class="${hourClass}">${hourDelta}</td>
-                    <td class="${dayClass}">${dayDelta}</td>
+                    <td>
+                        <div class="merged-cell">
+                            <span>第 ${row.rank} 名</span>
+                            <span class="sub-item ${rankClass}">${rankChange !== '—' && rankChange !== '持平' ? rankChange : rankChange}</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="merged-cell">
+                            <span>${currentData.period}</span>
+                            <span class="sub-item">${row.announcement_date || '—'} 官宣</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="merged-cell">
+                            <span>${row.brand}</span>
+                            <span class="sub-item star-name">${row.star}</span>
+                        </div>
+                    </td>
+                    <td style="font-size: 18px; font-weight: bold; color: #333;">
+                        ${row.count.toLocaleString()}
+                    </td>
+                    <td class="delta-group">
+                        <span>时: <span class="${hourClass}">${hourDelta}</span></span>
+                        <span>日: <span class="${dayClass}">${dayDelta}</span></span>
+                    </td>
                 `;
                 tbody.appendChild(tr);
                 
-                // 如果匹配关键字（如吴磊），记录下来用于画图
-                if (!targetRow && row.star.includes(keyword)) {
+                // 记录目标行用于画图
+                if (!targetRow && (row.star.includes('穆祉丞') || keyword === '穆祉丞')) {
                     targetRow = row;
                 }
             });
 
-            // 2. 绘制折线图
-            drawChart(targetRow);
+            // 强制画图只找穆祉丞
+            drawMuzhichengChart();
         }
 
-        function drawChart(targetRow) {
-            if (!targetRow) {
-                myChart.clear();
-                return;
-            }
-
-            // 找出所有包含该条目的快照，计算每小时涨幅
+        function drawMuzhichengChart() {
             let chartData = [];
+            let targetBrand = "穆祉丞";
+            
+            // 遍历所有快照，找出穆祉丞所在的数据
             for (let i = 1; i < allSnapshots.length; i++) {
                 const curr = allSnapshots[i];
                 const prev = allSnapshots[i-1];
                 
-                // 必须是同一周期
                 if (curr.period !== prev.period) continue;
 
-                const cRow = curr.rows.find(r => r.id === targetRow.id);
-                const pRow = prev.rows.find(r => r.id === targetRow.id);
+                // 只要名字里带穆祉丞就算
+                const cRow = curr.rows.find(r => r.star.includes('穆祉丞'));
+                const pRow = prev.rows.find(r => r.star.includes('穆祉丞'));
                 
                 if (cRow && pRow) {
-                    const timeStr = curr.observed_at.split(' ')[1].substring(0, 5); // 截取 HH:MM
+                    targetBrand = cRow.brand; // 记录品牌名
+                    const timeStr = curr.observed_at.split(' ')[1].substring(0, 5);
                     chartData.push({
                         time: timeStr,
                         delta: cRow.count - pRow.count
@@ -243,26 +274,35 @@
             }
 
             const option = {
-                title: { text: `${targetRow.brand} - ${targetRow.star} 每小时涨幅`, left: 'center', textStyle: { color: '#ff6b81' } },
+                title: { 
+                    text: `${targetBrand} - 穆祉丞 每小时增幅`, 
+                    left: 'center', 
+                    textStyle: { color: '#ff6b81', fontSize: 18 } 
+                },
                 tooltip: { trigger: 'axis' },
+                grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
                 xAxis: { 
                     type: 'category', 
                     data: chartData.map(d => d.time),
-                    axisLine: { lineStyle: { color: '#ff9a9e' } }
+                    axisLine: { lineStyle: { color: '#ff9a9e' } },
+                    axisLabel: { color: '#666' }
                 },
                 yAxis: { 
                     type: 'value',
-                    splitLine: { lineStyle: { color: '#ffe3e9' } }
+                    splitLine: { lineStyle: { color: '#ffe3e9' } },
+                    axisLabel: { color: '#666' }
                 },
                 series: [{
                     data: chartData.map(d => d.delta),
                     type: 'line',
                     smooth: true,
+                    symbol: 'circle',
+                    symbolSize: 8,
                     itemStyle: { color: '#ff6b81' },
-                    lineStyle: { width: 3, color: '#ff6b81' },
+                    lineStyle: { width: 4, color: '#ff6b81' },
                     areaStyle: {
                         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                            { offset: 0, color: 'rgba(255, 107, 129, 0.5)' },
+                            { offset: 0, color: 'rgba(255, 107, 129, 0.6)' },
                             { offset: 1, color: 'rgba(255, 154, 158, 0.1)' }
                         ])
                     }
@@ -271,12 +311,10 @@
             myChart.setOption(option);
         }
 
-        // 回车搜索
         document.getElementById('searchInput').addEventListener('keypress', function (e) {
             if (e.key === 'Enter') updateView();
         });
 
-        // 初始化
         loadData();
     </script>
 </body>
