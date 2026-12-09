@@ -19,7 +19,21 @@
             color: var(--text);
             margin: 0;
             padding: 20px;
+            position: relative;
+            min-height: 100vh;
         }
+        /* 水印遮罩层 */
+        #watermark-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none; /* 穿透点击，不影响正常操作 */
+            z-index: 9999;
+            opacity: 0.15; /* 水印透明度，保证不遮挡数据 */
+        }
+
         .container {
             max-width: 1100px;
             margin: 0 auto;
@@ -27,6 +41,8 @@
             border-radius: 12px;
             box-shadow: 0 4px 15px rgba(255, 107, 129, 0.15);
             padding: 25px;
+            position: relative;
+            z-index: 1;
         }
         h1 { color: var(--primary); text-align: center; margin-bottom: 5px; }
         .subtitle { text-align: center; color: #888; font-size: 14px; margin-bottom: 20px; }
@@ -35,7 +51,7 @@
         .filter-box { text-align: center; margin-bottom: 20px; }
         input { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 200px; }
         
-        table { width: 100%; border-collapse: collapse; margin-bottom: 30px; text-align: center; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 30px; text-align: center; background: white;}
         th, td { border: 1px solid #ffd1dc; padding: 12px 8px; }
         th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; }
         
@@ -88,11 +104,14 @@
             .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
         }
         
-        #chart, #totalChart { width: 100%; height: 400px; margin-top: 10px; }
+        #chart, #totalChart { width: 100%; height: 400px; margin-top: 10px; background: white; }
         #totalChart { margin-top: 20px; border-top: 1px dashed #ffd1dc; padding-top: 20px; }
     </style>
 </head>
 <body>
+    <!-- 全屏水印画布 -->
+    <canvas id="watermark-layer"></canvas>
+
     <div class="container">
         <h1>星品观察台</h1>
         <div class="subtitle">实时数据与增幅对比看板</div>
@@ -136,6 +155,57 @@
     </div>
 
     <script>
+        // 生成全屏水印逻辑
+        function generateWatermark() {
+            const canvas = document.getElementById('watermark-layer');
+            const ctx = canvas.getContext('2d');
+            // 获取屏幕物理像素比，防止高清屏水印发虚
+            const dpr = window.devicePixelRatio || 1;
+            
+            // 设置画布尺寸
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+            
+            ctx.scale(dpr, dpr);
+            
+            // 清空画布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 水印文字
+            const text = '脆升升举起来';
+            ctx.font = '16px "Microsoft YaHei"';
+            ctx.fillStyle = '#ff6b81'; // 使用主题粉色
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            
+            // 水印间距
+            const xGap = 180;
+            const yGap = 120;
+
+            // 旋转角度 (单位：弧度，-15度)
+            const angle = -15 * Math.PI / 180;
+
+            for (let y = -height; y < height * 2; y += yGap) {
+                for (let x = -width; x < width * 2; x += xGap) {
+                    ctx.save();
+                    ctx.translate(x, y);
+                    ctx.rotate(angle);
+                    ctx.fillText(text, 0, 0);
+                    ctx.restore();
+                }
+            }
+        }
+
+        // 初始化水印并监听窗口变化
+        window.addEventListener('resize', generateWatermark);
+        generateWatermark();
+
+        // ----- 以下为原有数据逻辑 -----
         let allData = [];
         let snapshotsMap = {}; 
         let myChart = echarts.init(document.getElementById('chart'));
@@ -167,7 +237,6 @@
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            // 读取根目录的 board.csv
             const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${new Date().getTime()}`;
             
             try {
