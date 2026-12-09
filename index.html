@@ -91,11 +91,10 @@
         
         tr:hover { background-color: #fff5f7; }
         
-        /* 排名变化：上升绿色，下降红色 */
-        .rank-up { color: #2ed573; font-weight: bold; }
-        .rank-down { color: #ff4757; font-weight: bold; }
+        /* 【修复】：强行加 !important，防止被行内颜色覆盖 */
+        .rank-up { color: #2ed573 !important; font-weight: bold !important; }
+        .rank-down { color: #ff4757 !important; font-weight: bold !important; }
 
-        /* 时 / 日 增幅 */
         .up-hour { color: #ff8c00; font-weight: bold; }
         .down-hour { color: #ff8c00; opacity: 0.7; font-weight: bold; }
         .up-day { color: #ff6b81; font-weight: bold; }
@@ -418,7 +417,6 @@
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
                 const isTarget = row.star.includes('穆祉丞') || (keyword && row.star.includes(keyword));
 
-                // 排名变化：上升绿色，下降红色
                 let rankChange = '-', rankClass = '';
                 if (prevSnapshot) {
                     const prevRow = prevSnapshot.rows.find(r => r.id === row.id);
@@ -602,11 +600,15 @@
         function tooltipFormatter(params) {
             if (!params || params.length === 0) return '';
             let res = params[0].name + '点<br/>';
+            
             params.sort((a, b) => {
                 if (a.seriesName.includes('穆祉丞')) return -1;
                 if (b.seriesName.includes('穆祉丞')) return 1;
-                return 0;
+                const valA = a.value !== null && a.value !== undefined ? a.value : -999999;
+                const valB = b.value !== null && b.value !== undefined ? b.value : -999999;
+                return valB - valA;
             });
+
             for (let i = 0; i < Math.min(params.length, 10); i++) {
                 const p = params[i];
                 if (p.value !== null && p.value !== undefined) {
