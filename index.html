@@ -47,7 +47,6 @@
         h1 { color: var(--primary); text-align: center; margin-bottom: 5px; }
         .subtitle { text-align: center; color: #888; font-size: 14px; margin-bottom: 20px; }
         
-        /* 加载状态提示 */
         .update-time { text-align: center; color: #ff6b81; font-size: 13px; font-weight: bold; margin-bottom: 15px; }
         .loading-text { animation: blink 1.5s infinite; color: #999; font-weight: normal; }
         @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
@@ -264,25 +263,24 @@
             totalChart.resize();
         });
 
-        // 【核心优化】：多线路竞速加载
         async function fetchCSVWithFallback(repo, owner, maxLines = 400) {
-            // 使用多个 CDN 线路，一旦某条卡住 5 秒自动切下一条
+            // 【核心修改点】：在每条线路后面加上时间戳参数，防止 CDN 返回缓存的旧文件
+            const cacheBuster = new Date().getTime();
             const urls = [
-                `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`, // 国内极速
-                `https://gcore.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`,   // 备用 CDN
-                `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${new Date().getTime()}` // 官方源
+                `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${cacheBuster}`, 
+                `https://gcore.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${cacheBuster}`,   
+                `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${cacheBuster}` 
             ];
             
             for (let u of urls) {
                 try {
                     const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5秒超时
+                    const timeoutId = setTimeout(() => controller.abort(), 5000); 
                     
                     const res = await fetch(u, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (!res.ok) continue;
                     
-                    // 流式读取，只读最后 400 行防卡顿
                     const reader = res.body.getReader();
                     const decoder = new TextDecoder('utf-8');
                     let text = '';
