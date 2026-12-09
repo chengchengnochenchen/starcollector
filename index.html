@@ -58,10 +58,11 @@
         .merged-cell, .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
         .merged-cell .sub-item { font-size: 13px; color: #555; }
         
+        /* 明星名字改为玫瑰粉 */
         .star-name { 
             font-weight: bold; 
             font-size: 14px; 
-            color: #d85c27; 
+            color: #d6336c; /* 玫瑰粉 */
             display: flex;
             align-items: center;
             gap: 6px;
@@ -90,6 +91,16 @@
         
         .delta-group { font-size: 15px; font-weight: bold; }
         .delta-divider { color: #ffd1dc; margin: 0 4px; font-weight: normal; font-size: 14px; }
+
+        /* 日期和星期的样式 */
+        .date-cell {
+            color: #d6336c;
+        }
+        .weekday-text {
+            color: #999; /* 灰色 */
+            font-size: 13px;
+            margin-left: 4px;
+        }
 
         .recent-delta-box {
             margin: 0 auto 20px auto;
@@ -129,17 +140,22 @@
             cursor: pointer;
         }
 
+        /* 移动端适配 */
         @media (max-width: 768px) {
             .container { padding: 15px; }
-            .merged-cell, .delta-group { flex-direction: column; gap: 2px; }
-            th, td { padding: 10px 4px; font-size: 13px; }
+            table, th, td, .merged-cell .sub-item, .star-name, .brand-name, .delta-group {
+                font-size: 13px !important;
+            }
+            th, td { padding: 10px 4px; }
             .star-name::before { display: none; }
-            .star-name { font-size: 12px; color: #d85c27; }
             .delta-divider { display: none; } 
-            .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
-            .recent-delta-box { padding: 10px; }
+            .recent-delta-table th, .recent-delta-table td { font-size: 13px; padding: 6px 2px; }
+            .recent-delta-box { padding: 10px; max-width: 100%; }
             .col-brand-star { padding-left: 8px; }
-            /* 手机端关闭悬停效果，减少重绘开销 */
+            
+            /* 品牌明星上下排，减少左右宽度占用 */
+            .col-brand-star .merged-cell { flex-direction: column; align-items: flex-start; gap: 2px; }
+            
             tr:hover { background-color: transparent; }
             tr.muzhicheng-row:hover { background-color: var(--highlight-bg); }
         }
@@ -174,7 +190,7 @@
 
         <div class="filter-box">
             搜索品牌或明星：<input type="text" id="searchInput" placeholder="如：穆祉丞" value="">
-            <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer;">查询</button>
+            <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer; font-size: 14px;">查询</button>
         </div>
 
         <table id="dataTable">
@@ -196,7 +212,7 @@
     </div>
 
     <script>
-        // 水印 (优化：减少 DOM 节点生成)
+        // 水印
         function generateWatermark() {
             const canvas = document.getElementById('watermark-layer');
             const ctx = canvas.getContext('2d');
@@ -235,7 +251,6 @@
             totalChart.resize();
         });
 
-        // 使用轻量级的流式读取器
         async function fetchRecentCSV(url, maxLines = 400) {
             const res = await fetch(url, { headers: { 'Accept-Encoding': 'gzip' } });
             if (!res.ok) throw new Error('Network error');
@@ -250,7 +265,6 @@
                 done = readerDone;
                 if (value) {
                     text += decoder.decode(value, { stream: !done });
-                    // 如果读取的行数已经足够，提前中断网络请求，极大节省手机流量
                     if (text.split('\n').length > maxLines) {
                         reader.cancel(); 
                         break;
@@ -258,7 +272,6 @@
                 }
             }
             
-            // 截取最近的行
             const lines = text.trim().split('\n');
             const header = lines[0].replace(/^\uFEFF/, '');
             const startIndex = Math.max(1, lines.length - maxLines);
@@ -274,6 +287,7 @@
             });
         }
 
+        // 获取星期，只返回“一”、“二”等
         function getWeekday(dateStr, yearStr) {
             if (!dateStr || dateStr === '—') return '';
             try {
@@ -283,7 +297,7 @@
                 const day = parseInt(parts[1], 10);
                 const year = parseInt(yearStr.split('-')[0], 10) || new Date().getFullYear();
                 const d = new Date(year, month - 1, day);
-                const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+                const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
                 return weekdays[d.getDay()];
             } catch (e) { return ''; }
         }
@@ -291,7 +305,6 @@
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            // 【优化点】：去掉了 ?t= 时间戳，让手机直接走 CDN 缓存
             const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`;
             
             try {
@@ -421,7 +434,7 @@
                 }
 
                 const weekday = getWeekday(row.announcement_date, currentSnapshot.time);
-                const dateDisplay = weekday ? `${row.announcement_date} ${weekday}` : row.announcement_date;
+                const dateDisplay = weekday ? `${row.announcement_date}<span class="weekday-text">${weekday}</span>` : row.announcement_date;
 
                 const trClass = isTarget ? 'class="muzhicheng-row"' : '';
                 
@@ -433,14 +446,14 @@
                                 <span class="sub-item ${rankClass}">${rankChange}</span>
                             </div>
                         </td>
-                        <td><span style="color:#d6336c;">${dateDisplay}</span></td>
+                        <td><span class="date-cell">${dateDisplay}</span></td>
                         <td class="col-brand-star">
                             <div class="merged-cell">
                                 <span class="brand-name">${row.brand}</span>
                                 <span class="star-name">${row.star}</span>
                             </div>
                         </td>
-                        <td style="font-size: 16px; font-weight: bold; color: #333;">
+                        <td style="font-weight: bold; color: #333;">
                             ${row.count.toLocaleString()}
                         </td>
                         <td>
@@ -454,9 +467,7 @@
                 `;
             });
             
-            // 一次性写入，极大减少手机浏览器的 DOM 渲染压力
             tbody.innerHTML = tbodyHtml;
-
             drawCharts();
         }
 
