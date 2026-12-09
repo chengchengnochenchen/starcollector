@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>星品观察台 - 历史数据看板</title>
-    <!-- 替换为国内访问极快的静态资源 CDN -->
+    <!-- 使用国内极速 CDN -->
     <script src="https://fastly.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <style>
         :root {
@@ -233,7 +233,11 @@
             ctx.textBaseline = 'middle';
             const width = window.innerWidth;
             const height = window.innerHeight;
-            const xGap = 180, yGap = 120;
+            
+            // 【修改点】：将水印间距调小，使其更加密集
+            const xGap = 100; // 原为 180
+            const yGap = 80;  // 原为 120
+            
             const angle = -15 * Math.PI / 180;
             for (let y = -height; y < height * 2; y += yGap) {
                 for (let x = -width; x < width * 2; x += xGap) {
@@ -254,18 +258,16 @@
             totalChart.resize();
         });
 
-        // 优化：使用更快的 CDN 并加入超时重试机制
         async function fetchCSV(url, maxLines = 400) {
-            // 双线路备份，首选国内极速的 jsDelivr CDN
             const urls = [
                 url.replace('raw.githubusercontent.com', 'fastly.jsdelivr.net'),
-                url // 备用 github raw
+                url 
             ];
             
             for (let u of urls) {
                 try {
                     const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8秒超时
+                    const timeoutId = setTimeout(() => controller.abort(), 8000); 
                     
                     const res = await fetch(u, { 
                         headers: { 'Accept-Encoding': 'gzip' },
@@ -307,7 +309,6 @@
                     });
                 } catch (e) {
                     console.warn("线路加载失败，尝试备用...", e);
-                    // 如果超时，继续下一次循环尝试备用 URL
                 }
             }
             throw new Error('所有线路加载失败，请刷新重试。');
@@ -330,7 +331,6 @@
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            // 构造原始 GitHub raw 链接，内部会自动转换为 CDN
             const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`;
             
             try {
@@ -505,7 +505,6 @@
             const keyword = document.getElementById('searchInput').value.trim();
             const daySnapshots = allData.filter(s => s.date === selectedDate);
             
-            // 如果当日没有任何数据，显示占位图，防止一片空白
             if (daySnapshots.length < 1) {
                 const emptyOption = { 
                     title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } } 
