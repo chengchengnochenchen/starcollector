@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>星品观察台 - 穆祉丞专属看板</title>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <style>
@@ -47,6 +48,7 @@
             border-radius: 6px;
             outline: none;
             font-size: 16px;
+            width: 200px;
         }
         table {
             width: 100%;
@@ -64,36 +66,52 @@
             font-weight: normal;
             font-size: 14px;
         }
-        /* 让合并后的单元格内部文字有层次感 */
+        
+        /* 核心改动：默认电脑端一行显示 */
         .merged-cell {
             display: flex;
-            flex-direction: column;
+            flex-direction: row; /* 横向排列 */
             align-items: center;
             justify-content: center;
-            line-height: 1.4;
+            gap: 6px; /* 元素间距 */
+            flex-wrap: wrap; /* 太挤时允许换行 */
         }
         .merged-cell .sub-item {
-            font-size: 12px;
+            font-size: 13px;
             color: #555;
-            margin-top: 4px;
         }
         .star-name {
             font-weight: bold;
-            font-size: 16px;
+            font-size: 15px;
             color: var(--primary);
         }
+        .brand-name {
+            font-weight: bold;
+        }
+        
         tr:hover {
             background-color: #fff5f7;
         }
         .up { color: #ff4757; font-weight: bold; }
         .down { color: #2ed573; font-weight: bold; }
-        .delta-group { font-size: 15px; }
-        .delta-group span { display: block; margin: 3px 0; }
+        .delta-group { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
         .delta-label { font-size: 12px; color: #888; margin-right: 5px; }
+
+        /* 核心改动：手机端（屏幕宽度小于768px时）自动变成两行排版 */
+        @media (max-width: 768px) {
+            .container { padding: 15px; }
+            .merged-cell {
+                flex-direction: column; /* 竖向排列 */
+                gap: 4px;
+            }
+            th, td { padding: 8px 4px; font-size: 13px; }
+            .star-name { font-size: 14px; }
+        }
         
         #chart {
             width: 100%;
             height: 400px;
+            margin-top: 20px;
         }
     </style>
 </head>
@@ -164,7 +182,6 @@
             const tbody = document.querySelector('#dataTable tbody');
             tbody.innerHTML = '';
             
-            let targetRow = null;
             currentData.rows.forEach(row => {
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
 
@@ -207,70 +224,80 @@
                     }
                 }
 
-                // 合并渲染：将两列合并在一个 <td> 中使用 flex 布局上下排列，既美观又满足合并需求
+                // 渲染表格：利用 flex 布局，用 CSS 控制自动横竖切换
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td>
                         <div class="merged-cell">
                             <span>第 ${row.rank} 名</span>
-                            <span class="sub-item ${rankClass}">${rankChange !== '—' && rankChange !== '持平' ? rankChange : rankChange}</span>
+                            <span class="sub-item ${rankClass}">(${rankChange !== '—' && rankChange !== '持平' ? rankChange : rankChange})</span>
                         </div>
                     </td>
                     <td>
                         <div class="merged-cell">
-                            <span>${currentData.period}</span>
-                            <span class="sub-item">${row.announcement_date || '—'} 官宣</span>
+                            <span class="sub-item">${currentData.period}</span>
+                            <span class="sub-item" style="color:#d6336c;">${row.announcement_date || '—'} 官宣</span>
                         </div>
                     </td>
                     <td>
                         <div class="merged-cell">
-                            <span>${row.brand}</span>
+                            <span class="brand-name">${row.brand}</span>
                             <span class="sub-item star-name">${row.star}</span>
                         </div>
                     </td>
-                    <td style="font-size: 18px; font-weight: bold; color: #333;">
+                    <td style="font-size: 16px; font-weight: bold; color: #333;">
                         ${row.count.toLocaleString()}
                     </td>
-                    <td class="delta-group">
-                        <span>时: <span class="${hourClass}">${hourDelta}</span></span>
-                        <span>日: <span class="${dayClass}">${dayDelta}</span></span>
+                    <td>
+                        <div class="delta-group">
+                            <div><span class="delta-label">时</span><span class="${hourClass}">${hourDelta}</span></div>
+                            <div><span class="delta-label">日</span><span class="${dayClass}">${dayDelta}</span></div>
+                        </div>
                     </td>
                 `;
                 tbody.appendChild(tr);
-                
-                // 记录目标行用于画图
-                if (!targetRow && (row.star.includes('穆祉丞') || keyword === '穆祉丞')) {
-                    targetRow = row;
-                }
             });
 
-            // 强制画图只找穆祉丞
             drawMuzhichengChart();
         }
 
         function drawMuzhichengChart() {
             let chartData = [];
             let targetBrand = "穆祉丞";
+            let hasData = false;
             
-            // 遍历所有快照，找出穆祉丞所在的数据
             for (let i = 1; i < allSnapshots.length; i++) {
                 const curr = allSnapshots[i];
                 const prev = allSnapshots[i-1];
                 
                 if (curr.period !== prev.period) continue;
 
-                // 只要名字里带穆祉丞就算
                 const cRow = curr.rows.find(r => r.star.includes('穆祉丞'));
                 const pRow = prev.rows.find(r => r.star.includes('穆祉丞'));
                 
                 if (cRow && pRow) {
-                    targetBrand = cRow.brand; // 记录品牌名
+                    hasData = true;
+                    targetBrand = cRow.brand;
                     const timeStr = curr.observed_at.split(' ')[1].substring(0, 5);
                     chartData.push({
                         time: timeStr,
                         delta: cRow.count - pRow.count
                     });
                 }
+            }
+
+            // 如果没抓到穆祉丞，给个提示图表，避免空白
+            if (!hasData) {
+                const option = {
+                    title: { 
+                        text: "暂无 穆祉丞 的历史涨幅数据", 
+                        left: 'center', 
+                        top: 'center',
+                        textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } 
+                    }
+                };
+                myChart.setOption(option, true);
+                return;
             }
 
             const option = {
@@ -308,7 +335,7 @@
                     }
                 }]
             };
-            myChart.setOption(option);
+            myChart.setOption(option, true); // true 表示清空旧图表重新画，避免数据残留
         }
 
         document.getElementById('searchInput').addEventListener('keypress', function (e) {
