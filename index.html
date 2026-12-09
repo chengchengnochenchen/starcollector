@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>星品观察台 - 历史数据看板</title>
-    <!-- 使用国内极速 CDN -->
     <script src="https://fastly.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <style>
         :root {
@@ -234,9 +233,9 @@
             const width = window.innerWidth;
             const height = window.innerHeight;
             
-            // 【修改点】：将水印间距调小，使其更加密集
-            const xGap = 100; // 原为 180
-            const yGap = 80;  // 原为 120
+            // 【修改点】：找到最舒服的折中间距
+            const xGap = 140; 
+            const yGap = 100; 
             
             const angle = -15 * Math.PI / 180;
             for (let y = -height; y < height * 2; y += yGap) {
