@@ -48,7 +48,7 @@
         .update-time { text-align: center; color: #ff6b81; font-size: 13px; font-weight: bold; margin-bottom: 15px; }
         
         .filter-box { text-align: center; margin-bottom: 20px; }
-        input { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 200px; }
+        input[type="text"] { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 200px; }
         
         table { width: 100%; border-collapse: collapse; margin-bottom: 30px; text-align: center; background: white; }
         th, td { border: 1px solid #ffd1dc; padding: 12px 8px; }
@@ -115,7 +115,19 @@
         .recent-delta-table tr:hover { background-color: #fffafb; }
 
         .chart-control { display: flex; justify-content: center; align-items: center; margin-top: 20px; gap: 10px; }
-        select { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; font-size: 14px; outline: none; color: #333; background: white; }
+        
+        /* 日期选择器样式 */
+        input[type="date"] { 
+            padding: 8px 12px; 
+            border: 1px solid var(--secondary); 
+            border-radius: 6px; 
+            font-size: 14px; 
+            outline: none; 
+            color: #333; 
+            background: white; 
+            font-family: inherit;
+            cursor: pointer;
+        }
 
         @media (max-width: 768px) {
             .container { padding: 15px; }
@@ -173,7 +185,7 @@
 
         <div class="chart-control">
             <label>选择图表日期：</label>
-            <select id="dateSelect" onchange="drawCharts()"></select>
+            <input type="date" id="datePicker" onchange="drawCharts()">
         </div>
         
         <div id="chart"></div>
@@ -265,7 +277,7 @@
                 });
 
                 allData = Object.values(snapshotsMap).sort((a, b) => new Date(a.time) - new Date(b.time));
-                initDateSelect();
+                initDatePicker();
                 renderRecentDelta();
                 updateView();
             } catch (e) {
@@ -319,18 +331,19 @@
             }
         }
 
-        function initDateSelect() {
-            const select = document.getElementById('dateSelect');
+        // 初始化日期选择器
+        function initDatePicker() {
+            const picker = document.getElementById('datePicker');
             const dates = new Set();
             allData.forEach(s => dates.add(s.date));
             const sortedDates = Array.from(dates).sort().reverse();
-            select.innerHTML = '';
-            sortedDates.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d;
-                opt.textContent = d;
-                select.appendChild(opt);
-            });
+            
+            if (sortedDates.length > 0) {
+                // 设置最大可选日期为最新一天，默认选中最新一天
+                picker.max = sortedDates[0];
+                picker.min = sortedDates[sortedDates.length - 1]; 
+                picker.value = sortedDates[0];
+            }
         }
 
         function updateView() {
@@ -414,18 +427,22 @@
         }
 
         function drawCharts() {
-            const selectedDate = document.getElementById('dateSelect').value;
+            const selectedDate = document.getElementById('datePicker').value;
             if (!selectedDate) return;
+            
             const keyword = document.getElementById('searchInput').value.trim();
             const daySnapshots = allData.filter(s => s.date === selectedDate);
             
             if (daySnapshots.length < 1) {
-                myChart.clear();
-                totalChart.clear();
+                myChart.setOption({
+                    title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } }
+                }, true);
+                totalChart.setOption({
+                    title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } }
+                }, true);
                 return;
             }
 
-            // 核心修改：强制 X 轴为 0 到 24（共25个点）
             const timeX = Array.from({length: 25}, (_, i) => i.toString()); 
             const deltaSeriesMap = {}; 
             const totalSeriesMap = {};
@@ -435,7 +452,6 @@
                 const hourInt = parseInt(curr.time.split(' ')[1].substring(0, 2), 10);
                 curr.rows.forEach(row => {
                     const star = row.star;
-                    // 初始化数组长度为 25
                     if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(25).fill(null);
                     totalSeriesMap[star][hourInt] = row.count;
                     if (row.delta !== null) {
