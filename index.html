@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>星品观察台 - 全员增幅对比</title>
+    <title>星品观察台 - 历史数据看板</title>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <style>
         :root {
@@ -28,87 +28,25 @@
             box-shadow: 0 4px 15px rgba(255, 107, 129, 0.15);
             padding: 25px;
         }
-        h1 {
-            color: var(--primary);
-            text-align: center;
-            margin-bottom: 5px;
-        }
-        .subtitle {
-            text-align: center;
-            color: #888;
-            font-size: 14px;
-            margin-bottom: 20px;
-        }
-        .update-time {
-            text-align: center;
-            color: #ff6b81;
-            font-size: 13px;
-            font-weight: bold;
-            margin-bottom: 15px;
-            letter-spacing: 0.5px;
-        }
-        .filter-box {
-            text-align: center;
-            margin-bottom: 20px;
-        }
-        input {
-            padding: 8px 12px;
-            border: 1px solid var(--secondary);
-            border-radius: 6px;
-            outline: none;
-            font-size: 16px;
-            width: 200px;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 30px;
-            text-align: center;
-        }
-        th, td {
-            border: 1px solid #ffd1dc;
-            padding: 12px 8px;
-        }
-        th {
-            background-color: var(--primary);
-            color: white;
-            font-weight: normal;
-            font-size: 14px;
-        }
+        h1 { color: var(--primary); text-align: center; margin-bottom: 5px; }
+        .subtitle { text-align: center; color: #888; font-size: 14px; margin-bottom: 20px; }
+        .update-time { text-align: center; color: #ff6b81; font-size: 13px; font-weight: bold; margin-bottom: 15px; }
         
-        .merged-cell, .delta-group {
-            display: flex;
-            flex-direction: row; 
-            align-items: center;
-            justify-content: center;
-            gap: 8px; 
-            flex-wrap: wrap; 
-        }
-        .merged-cell .sub-item {
-            font-size: 13px;
-            color: #555;
-        }
-        .star-name {
-            font-weight: bold;
-            font-size: 15px;
-            color: var(--primary);
-        }
-        .brand-name {
-            font-weight: bold;
-        }
+        .filter-box { text-align: center; margin-bottom: 20px; }
+        input { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 200px; }
         
-        tr.muzhicheng-row {
-            background-color: var(--highlight-bg);
-            box-shadow: inset 0 0 10px rgba(255, 107, 129, 0.2);
-        }
-        tr.muzhicheng-row td {
-            font-weight: bold;
-            color: #d6336c;
-        }
-
-        tr:hover {
-            background-color: #fff5f7;
-        }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 30px; text-align: center; }
+        th, td { border: 1px solid #ffd1dc; padding: 12px 8px; }
+        th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; }
+        
+        .merged-cell, .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+        .merged-cell .sub-item { font-size: 13px; color: #555; }
+        .star-name { font-weight: bold; font-size: 15px; color: var(--primary); }
+        .brand-name { font-weight: bold; }
+        
+        tr.muzhicheng-row { background-color: var(--highlight-bg); box-shadow: inset 0 0 10px rgba(255, 107, 129, 0.2); }
+        tr.muzhicheng-row td { font-weight: bold; color: #d6336c; }
+        tr:hover { background-color: #fff5f7; }
         .up { color: #ff4757; font-weight: bold; }
         .down { color: #2ed573; font-weight: bold; }
         
@@ -116,57 +54,28 @@
         .delta-label { font-size: 12px; color: #888; margin-right: 4px; }
         .delta-divider { color: #ffd1dc; margin: 0 4px; }
 
-        .chart-control {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            margin-top: 30px;
-            gap: 10px;
-        }
-        select {
-            padding: 8px 12px;
-            border: 1px solid var(--secondary);
-            border-radius: 6px;
-            font-size: 14px;
-            outline: none;
-            color: #333;
-            background: white;
-        }
+        .chart-control { display: flex; justify-content: center; align-items: center; margin-top: 30px; gap: 10px; }
+        select { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; font-size: 14px; outline: none; color: #333; background: white; }
 
         @media (max-width: 768px) {
             .container { padding: 15px; }
-            .merged-cell, .delta-group {
-                flex-direction: column; 
-                gap: 4px;
-            }
+            .merged-cell, .delta-group { flex-direction: column; gap: 4px; }
             th, td { padding: 8px 4px; font-size: 13px; }
             .star-name { font-size: 14px; }
             .delta-divider { display: none; } 
         }
         
-        #chart {
-            width: 100%;
-            height: 400px;
-            margin-top: 10px;
-        }
-        #totalChart {
-            width: 100%;
-            height: 400px;
-            margin-top: 20px;
-            border-top: 1px dashed #ffd1dc;
-            padding-top: 20px;
-        }
+        #chart, #totalChart { width: 100%; height: 400px; margin-top: 10px; }
+        #totalChart { margin-top: 20px; border-top: 1px dashed #ffd1dc; padding-top: 20px; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>星品观察台</h1>
         <div class="subtitle">实时数据与增幅对比看板</div>
-        
         <div class="update-time" id="lastUpdateTime">数据加载中...</div>
 
         <div class="filter-box">
-            <!-- 修改了 placeholder -->
             搜索品牌或明星：<input type="text" id="searchInput" placeholder="如：穆祉丞" value="">
             <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer;">查询</button>
         </div>
@@ -174,11 +83,7 @@
         <table id="dataTable">
             <thead>
                 <tr>
-                    <th>排名</th>
-                    <th>官宣日期</th>
-                    <th>品牌 / 明星</th>
-                    <th>心动数</th>
-                    <th>增幅 (时 / 日)</th>
+                    <th>排名</th><th>官宣日期</th><th>品牌 / 明星</th><th>心动数</th><th>增幅 (时 / 日)</th>
                 </tr>
             </thead>
             <tbody></tbody>
@@ -194,7 +99,8 @@
     </div>
 
     <script>
-        let allSnapshots = [];
+        let allData = [];
+        let snapshotsMap = {}; // 按时间点分组的数据
         let myChart = echarts.init(document.getElementById('chart'));
         let totalChart = echarts.init(document.getElementById('totalChart'));
 
@@ -203,38 +109,74 @@
             totalChart.resize();
         });
 
+        // 简单 CSV 解析器
+        function parseCSV(text) {
+            const lines = text.split('\n');
+            const result = [];
+            const headers = lines[0].replace(/^\uFEFF/, '').split(',');
+            
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+                // 简易处理，假设品牌/明星里没有英文逗号（如果有需更复杂解析）
+                const values = line.split(',');
+                const obj = {};
+                headers.forEach((header, index) => {
+                    obj[header] = values[index] || '';
+                });
+                result.push(obj);
+            }
+            return result;
+        }
+
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/data`;
+            const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/data/history_board.csv`;
             
             try {
-                const res = await fetch(apiUrl);
-                const files = await res.json();
+                const res = await fetch(csvUrl);
+                if (!res.ok) throw new Error('CSV not found');
+                const text = await res.text();
+                const rawData = parseCSV(text);
                 
-                const jsonFiles = files.filter(f => f.name.endsWith('.json') && f.name.startsWith('snapshot_')).sort((a, b) => a.name.localeCompare(b.name));
-                const recentFiles = jsonFiles.slice(-100); 
-                
-                for (let f of recentFiles) {
-                    const rawRes = await fetch(f.download_url);
-                    const data = await rawRes.json();
-                    allSnapshots.push(data);
-                }
+                // 整理数据：按照采集时间分类
+                rawData.forEach(row => {
+                    const time = row['采集时间'];
+                    if (!snapshotsMap[time]) {
+                        snapshotsMap[time] = {
+                            time: time,
+                            date: time.split(' ')[0],
+                            period: row['周期'],
+                            rows: []
+                        };
+                    }
+                    snapshotsMap[time].rows.push({
+                        id: row['条目ID'],
+                        rank: parseInt(row['排名']),
+                        brand: row['品牌'],
+                        star: row['明星'],
+                        announcement_date: row['官宣日期'],
+                        count: parseInt(row['心动数']),
+                        delta: row['本轮新增'] !== '—' ? parseInt(row['本轮新增']) : null
+                    });
+                });
+
+                // 转回数组并排序
+                allData = Object.values(snapshotsMap).sort((a, b) => new Date(a.time) - new Date(b.time));
                 
                 initDateSelect();
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
-                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败或接口受限，请刷新重试。</td></tr>';
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请确认仓库中是否已生成 history_board.csv。</td></tr>';
             }
         }
 
         function initDateSelect() {
             const select = document.getElementById('dateSelect');
             const dates = new Set();
-            allSnapshots.forEach(s => {
-                if(s.observed_at) dates.add(s.observed_at.split(' ')[0]);
-            });
+            allData.forEach(s => dates.add(s.date));
             
             const sortedDates = Array.from(dates).sort().reverse();
             select.innerHTML = '';
@@ -247,54 +189,52 @@
         }
 
         function updateView() {
-            if (allSnapshots.length === 0) return;
+            if (allData.length === 0) return;
             
             const keyword = document.getElementById('searchInput').value.trim();
-            const currentData = allSnapshots[allSnapshots.length - 1];
-            const prevData = allSnapshots.length > 1 ? allSnapshots[allSnapshots.length - 2] : null;
+            const currentSnapshot = allData[allData.length - 1];
+            const prevSnapshot = allData.length > 1 ? allData[allData.length - 2] : null;
             
-            document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentData.observed_at}`;
+            document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentSnapshot.time}`;
 
-            const todayStr = currentData.observed_at.split(' ')[0];
-            const todayStartData = allSnapshots.find(s => s.observed_at.startsWith(todayStr));
+            // 查找今天最早的一条
+            const todaySnapshots = allData.filter(s => s.date === currentSnapshot.date);
+            const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
 
             const tbody = document.querySelector('#dataTable tbody');
             tbody.innerHTML = '';
             
-            currentData.rows.forEach(row => {
+            currentSnapshot.rows.forEach(row => {
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
 
-                // 高亮逻辑：如果是穆祉丞，或者搜到了匹配的人，高亮
                 const isTarget = row.star.includes('穆祉丞') || (keyword && row.star.includes(keyword));
 
+                // 排名变化
                 let rankChange = '-';
                 let rankClass = '';
-                if (prevData) {
-                    const prevRow = prevData.rows.find(r => r.id === row.id);
+                if (prevSnapshot) {
+                    const prevRow = prevSnapshot.rows.find(r => r.id === row.id);
                     if (prevRow) {
                         const diff = prevRow.rank - row.rank;
                         if (diff > 0) { rankChange = `↑${diff}`; rankClass = 'up'; }
                         else if (diff < 0) { rankChange = `↓${Math.abs(diff)}`; rankClass = 'down'; }
-                        else { rankChange = '-'; }
                     }
                 }
 
+                // 小时增幅（直接取 CSV 里的值）
                 let hourDelta = '—';
                 let hourClass = '';
-                if (prevData) {
-                    const prevRow = prevData.rows.find(r => r.id === row.id);
-                    if (prevRow) {
-                        const diff = row.count - prevRow.count;
-                        if (diff > 0) { hourDelta = `+${diff}`; hourClass = 'up'; }
-                        else if (diff < 0) { hourDelta = `${diff}`; hourClass = 'down'; }
-                        else { hourDelta = '0'; }
-                    }
+                if (row.delta !== null) {
+                    if (row.delta > 0) { hourDelta = `+${row.delta}`; hourClass = 'up'; }
+                    else if (row.delta < 0) { hourDelta = `${row.delta}`; hourClass = 'down'; }
+                    else { hourDelta = '0'; }
                 }
 
+                // 本日增幅
                 let dayDelta = '—';
                 let dayClass = '';
-                if (todayStartData) {
-                    const startRow = todayStartData.rows.find(r => r.id === row.id);
+                if (todayStart) {
+                    const startRow = todayStart.rows.find(r => r.id === row.id);
                     if (startRow) {
                         const diff = row.count - startRow.count;
                         if (diff > 0) { dayDelta = `+${diff}`; dayClass = 'up'; }
@@ -313,9 +253,7 @@
                             <span class="sub-item ${rankClass}">${rankChange}</span>
                         </div>
                     </td>
-                    <td>
-                        <span style="color:#d6336c;">${row.announcement_date || '—'}</span>
-                    </td>
+                    <td><span style="color:#d6336c;">${row.announcement_date}</span></td>
                     <td>
                         <div class="merged-cell">
                             <span class="brand-name">${row.brand}</span>
@@ -344,7 +282,7 @@
             if (!selectedDate) return;
 
             const keyword = document.getElementById('searchInput').value.trim();
-            const daySnapshots = allSnapshots.filter(s => s.observed_at.startsWith(selectedDate));
+            const daySnapshots = allData.filter(s => s.date === selectedDate);
             
             if (daySnapshots.length < 1) {
                 myChart.clear();
@@ -359,7 +297,7 @@
 
             for (let i = 0; i < daySnapshots.length; i++) {
                 const curr = daySnapshots[i];
-                const hourStr = curr.observed_at.split(' ')[1].substring(0, 2);
+                const hourStr = curr.time.split(' ')[1].substring(0, 2);
                 const hourInt = parseInt(hourStr, 10);
 
                 curr.rows.forEach(row => {
@@ -368,39 +306,27 @@
                         totalSeriesMap[star] = new Array(24).fill(null);
                     }
                     totalSeriesMap[star][hourInt] = row.count;
-                });
 
-                if (i > 0) {
-                    const prev = daySnapshots[i-1];
-                    if (curr.period !== prev.period) continue;
-
-                    curr.rows.forEach(row => {
-                        const star = row.star;
-                        const pRow = prev.rows.find(r => r.id === row.id);
-                        if (pRow) {
-                            if (!deltaSeriesMap[star]) {
-                                deltaSeriesMap[star] = new Array(24).fill(null);
-                            }
-                            deltaSeriesMap[star][hourInt] = row.count - pRow.count;
+                    // 增幅直接用 CSV 里的结果
+                    if (row.delta !== null) {
+                        if (!deltaSeriesMap[star]) {
+                            deltaSeriesMap[star] = new Array(24).fill(null);
                         }
-                    });
-                }
+                        deltaSeriesMap[star][hourInt] = row.delta;
+                    }
+                });
             }
 
-            // 判断当前要高亮谁：如果搜了别人就高亮别人，没搜就高亮穆祉丞
+            // 判断当前要高亮谁
             const highlightStar = keyword && keyword !== '穆祉丞' ? Object.keys(totalSeriesMap).find(s => s.includes(keyword)) : '穆祉丞';
 
-            // --- 绘制图表 1：每小时增幅 ---
+            // 图表 1：增幅
             const deltaSeries = [];
             for (let star in deltaSeriesMap) {
-                // 如果有搜索词，且不是高亮目标，直接跳过不画，实现“只显示该明星”
                 if (keyword && star !== highlightStar) continue;
-                // 如果没搜索词，只保留穆祉丞
                 if (!keyword && !star.includes('穆祉丞')) continue;
-
                 deltaSeries.push(createLineOption(star, deltaSeriesMap[star], true));
             }
-            // 如果没搜索词，但没找到穆祉丞，把其他人的灰线补上作为背景
             if (!keyword) {
                 for (let star in deltaSeriesMap) {
                     if (star.includes('穆祉丞')) continue;
@@ -417,12 +343,11 @@
                 series: deltaSeries
             }, true);
 
-            // --- 绘制图表 2：心动总数曲线 ---
+            // 图表 2：总数
             const totalSeries = [];
             for (let star in totalSeriesMap) {
                 if (keyword && star !== highlightStar) continue;
                 if (!keyword && !star.includes('穆祉丞')) continue;
-
                 totalSeries.push(createLineOption(star, totalSeriesMap[star], true));
             }
             if (!keyword) {
@@ -442,18 +367,10 @@
             }, true);
         }
 
-        // 抽离出生成线条配置的函数，方便复用
         function createLineOption(starName, data, isMain) {
             if (isMain) {
                 return {
-                    name: starName,
-                    type: 'line',
-                    data: data,
-                    smooth: true,
-                    symbol: 'circle',
-                    symbolSize: 8,
-                    z: 10, 
-                    connectNulls: true,
+                    name: starName, type: 'line', data: data, smooth: true, symbol: 'circle', symbolSize: 8, z: 10, connectNulls: true,
                     lineStyle: { color: '#ff6b81', width: 4 },
                     itemStyle: { color: '#ff6b81' },
                     areaStyle: {
@@ -465,14 +382,8 @@
                 };
             } else {
                 return {
-                    name: starName,
-                    type: 'line',
-                    data: data,
-                    smooth: true,
-                    showSymbol: false, 
-                    connectNulls: true, 
-                    lineStyle: { color: '#e0e0e0', width: 1 },
-                    itemStyle: { color: '#e0e0e0' }
+                    name: starName, type: 'line', data: data, smooth: true, showSymbol: false, connectNulls: true,
+                    lineStyle: { color: '#e0e0e0', width: 1 }, itemStyle: { color: '#e0e0e0' }
                 };
             }
         }
@@ -481,13 +392,13 @@
             if (!params || params.length === 0) return '';
             let res = params[0].name + '点<br/>';
             params.sort((a, b) => {
-                if (a.seriesName === params[0].seriesName) return -1;
+                if (a.seriesName.includes('穆祉丞')) return -1;
+                if (b.seriesName.includes('穆祉丞')) return 1;
                 return 0;
             });
             for (let i = 0; i < Math.min(params.length, 10); i++) {
                 const p = params[i];
                 if (p.value !== null && p.value !== undefined) {
-                    // 动态区分颜色
                     let isMain = p.seriesName.includes('穆祉丞') || (document.getElementById('searchInput').value.trim() && p.seriesName.includes(document.getElementById('searchInput').value.trim()));
                     let color = isMain ? '#ff6b81' : '#999';
                     let weight = isMain ? 'bold' : 'normal';
