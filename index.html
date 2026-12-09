@@ -86,10 +86,11 @@
         
         tr:hover { background-color: #fff5f7; }
         
+        /* 时增幅（橙色），日增幅（珊瑚粉：与标题一致） */
         .up-hour { color: #ff8c00; font-weight: bold; }
         .down-hour { color: #ff8c00; opacity: 0.7; font-weight: bold; }
-        .up-day { color: #d6336c; font-weight: bold; }
-        .down-day { color: #d6336c; opacity: 0.7; font-weight: bold; }
+        .up-day { color: #ff6b81; font-weight: bold; }
+        .down-day { color: #ff6b81; opacity: 0.7; font-weight: bold; }
         
         .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: bold; }
         .delta-divider { color: #ffd1dc; margin: 0 2px; font-weight: normal; font-size: 13px; }
@@ -131,24 +132,16 @@
         /* 移动端深度优化 */
         @media (max-width: 768px) {
             .container { padding: 10px; }
-            
-            /* 表头字号缩到11px，紧凑无折行 */
             th { font-size: 11px !important; padding: 8px 2px; white-space: nowrap; font-weight: bold; }
             td { padding: 8px 2px; }
             
             .col-brand-star { padding-left: 4px; padding-right: 4px; }
-            .col-brand-star .merged-cell { 
-                flex-direction: column; 
-                align-items: center; 
-                gap: 2px; 
-            }
+            .col-brand-star .merged-cell { flex-direction: column; align-items: center; gap: 2px; }
             
-            /* 品牌字号12px，明星字号11px */
             .brand-name { font-size: 12px; text-align: center; word-break: break-all; line-height: 1.2; }
             .star-name { font-size: 11px; display: block; }
             .star-name::before { display: none; }
 
-            /* 排名和增幅数字强制不换行 */
             .merged-cell span, .delta-group span, td { white-space: nowrap; }
             
             .delta-group { flex-direction: column; gap: 2px; font-size: 11px; }
