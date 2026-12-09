@@ -21,6 +21,7 @@
             padding: 20px;
             position: relative;
             min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
         }
         #watermark-layer {
             position: fixed;
@@ -116,7 +117,6 @@
 
         .chart-control { display: flex; justify-content: center; align-items: center; margin-top: 20px; gap: 10px; }
         
-        /* 日期选择器样式 */
         input[type="date"] { 
             padding: 8px 12px; 
             border: 1px solid var(--secondary); 
@@ -139,6 +139,9 @@
             .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
             .recent-delta-box { padding: 10px; }
             .col-brand-star { padding-left: 8px; }
+            /* 手机端关闭悬停效果，减少重绘开销 */
+            tr:hover { background-color: transparent; }
+            tr.muzhicheng-row:hover { background-color: var(--highlight-bg); }
         }
         
         #chart, #totalChart { width: 100%; height: 400px; margin-top: 10px; background: white; }
@@ -193,6 +196,7 @@
     </div>
 
     <script>
+        // 水印 (优化：减少 DOM 节点生成)
         function generateWatermark() {
             const canvas = document.getElementById('watermark-layer');
             const ctx = canvas.getContext('2d');
@@ -231,41 +235,71 @@
             totalChart.resize();
         });
 
-        function parseCSV(text) {
-            const lines = text.split('\n');
-            const result = [];
-            const headers = lines[0].replace(/^\uFEFF/, '').split(',');
-            for (let i = 1; i < lines.length; i++) {
-                const line = lines[i].trim();
-                if (!line) continue;
+        // 使用轻量级的流式读取器
+        async function fetchRecentCSV(url, maxLines = 400) {
+            const res = await fetch(url, { headers: { 'Accept-Encoding': 'gzip' } });
+            if (!res.ok) throw new Error('Network error');
+            
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let text = '';
+            let done = false;
+            
+            while (!done) {
+                const { value, done: readerDone } = await reader.read();
+                done = readerDone;
+                if (value) {
+                    text += decoder.decode(value, { stream: !done });
+                    // 如果读取的行数已经足够，提前中断网络请求，极大节省手机流量
+                    if (text.split('\n').length > maxLines) {
+                        reader.cancel(); 
+                        break;
+                    }
+                }
+            }
+            
+            // 截取最近的行
+            const lines = text.trim().split('\n');
+            const header = lines[0].replace(/^\uFEFF/, '');
+            const startIndex = Math.max(1, lines.length - maxLines);
+            const dataLines = lines.slice(startIndex);
+            if (dataLines.length === 0) return [];
+            
+            const headersArr = header.split(',');
+            return dataLines.map(line => {
                 const values = line.split(',');
                 const obj = {};
-                headers.forEach((header, index) => { obj[header] = values[index] || ''; });
-                result.push(obj);
-            }
-            return result;
+                headersArr.forEach((h, i) => obj[h] = values[i] || '');
+                return obj;
+            });
+        }
+
+        function getWeekday(dateStr, yearStr) {
+            if (!dateStr || dateStr === '—') return '';
+            try {
+                const parts = dateStr.split('.');
+                if (parts.length !== 2) return '';
+                const month = parseInt(parts[0], 10);
+                const day = parseInt(parts[1], 10);
+                const year = parseInt(yearStr.split('-')[0], 10) || new Date().getFullYear();
+                const d = new Date(year, month - 1, day);
+                const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+                return weekdays[d.getDay()];
+            } catch (e) { return ''; }
         }
 
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${new Date().getTime()}`;
+            // 【优化点】：去掉了 ?t= 时间戳，让手机直接走 CDN 缓存
+            const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`;
             
             try {
-                const res = await fetch(csvUrl);
-                if (!res.ok) throw new Error('CSV not found');
-                const text = await res.text();
-                
-                const lines = text.trim().split('\n');
-                const header = lines[0];
-                const totalLines = lines.length;
-                const startIndex = Math.max(1, totalLines - 400); 
-                
-                const slicedText = header + '\n' + lines.slice(startIndex).join('\n');
-                const rawData = parseCSV(slicedText);
+                const rawData = await fetchRecentCSV(csvUrl, 400);
                 
                 rawData.forEach(row => {
                     const time = row['采集时间'];
+                    if (!time) return;
                     if (!snapshotsMap[time]) {
                         snapshotsMap[time] = { time: time, date: time.split(' ')[0], period: row['周期'], rows: [] };
                     }
@@ -282,7 +316,7 @@
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
-                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请确认仓库根目录中是否已生成 board.csv。</td></tr>';
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请刷新重试。</td></tr>';
             }
         }
 
@@ -309,8 +343,8 @@
             }
 
             const displayData = recentRecords.reverse();
+            let html = '';
             for (let i = 0; i < 5; i++) {
-                const tr = document.createElement('tr');
                 if (i < displayData.length) {
                     const rec = displayData[i];
                     let deltaStr = '—';
@@ -319,19 +353,14 @@
                         deltaStr = rec.delta > 0 ? `+${rec.delta}` : rec.delta;
                         colorClass = rec.delta > 0 ? 'up' : (rec.delta < 0 ? 'down' : '');
                     }
-                    tr.innerHTML = `
-                        <td>${rec.time}</td>
-                        <td>${rec.count.toLocaleString()}</td>
-                        <td class="${colorClass}">${deltaStr}</td>
-                    `;
+                    html += `<tr><td>${rec.time}</td><td>${rec.count.toLocaleString()}</td><td class="${colorClass}">${deltaStr}</td></tr>`;
                 } else {
-                    tr.innerHTML = `<td>-</td><td>-</td><td>-</td>`;
+                    html += `<tr><td>-</td><td>-</td><td>-</td></tr>`;
                 }
-                tbody.appendChild(tr);
             }
+            tbody.innerHTML = html;
         }
 
-        // 初始化日期选择器
         function initDatePicker() {
             const picker = document.getElementById('datePicker');
             const dates = new Set();
@@ -339,7 +368,6 @@
             const sortedDates = Array.from(dates).sort().reverse();
             
             if (sortedDates.length > 0) {
-                // 设置最大可选日期为最新一天，默认选中最新一天
                 picker.max = sortedDates[0];
                 picker.min = sortedDates[sortedDates.length - 1]; 
                 picker.value = sortedDates[0];
@@ -358,7 +386,7 @@
             const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
 
             const tbody = document.querySelector('#dataTable tbody');
-            tbody.innerHTML = '';
+            let tbodyHtml = '';
             
             currentSnapshot.rows.forEach(row => {
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
@@ -392,36 +420,42 @@
                     }
                 }
 
-                const tr = document.createElement('tr');
-                if (isTarget) tr.className = 'muzhicheng-row';
+                const weekday = getWeekday(row.announcement_date, currentSnapshot.time);
+                const dateDisplay = weekday ? `${row.announcement_date} ${weekday}` : row.announcement_date;
 
-                tr.innerHTML = `
-                    <td>
-                        <div class="merged-cell">
-                            <span>${row.rank}</span>
-                            <span class="sub-item ${rankClass}">${rankChange}</span>
-                        </div>
-                    </td>
-                    <td><span style="color:#d6336c;">${row.announcement_date}</span></td>
-                    <td class="col-brand-star">
-                        <div class="merged-cell">
-                            <span class="brand-name">${row.brand}</span>
-                            <span class="star-name">${row.star}</span>
-                        </div>
-                    </td>
-                    <td style="font-size: 16px; font-weight: bold; color: #333;">
-                        ${row.count.toLocaleString()}
-                    </td>
-                    <td>
-                        <div class="delta-group">
-                            <span class="${hourClass}">${hourDelta}</span>
-                            <span class="delta-divider">/</span>
-                            <span class="${dayClass}">${dayDelta}</span>
-                        </div>
-                    </td>
+                const trClass = isTarget ? 'class="muzhicheng-row"' : '';
+                
+                tbodyHtml += `
+                    <tr ${trClass}>
+                        <td>
+                            <div class="merged-cell">
+                                <span>${row.rank}</span>
+                                <span class="sub-item ${rankClass}">${rankChange}</span>
+                            </div>
+                        </td>
+                        <td><span style="color:#d6336c;">${dateDisplay}</span></td>
+                        <td class="col-brand-star">
+                            <div class="merged-cell">
+                                <span class="brand-name">${row.brand}</span>
+                                <span class="star-name">${row.star}</span>
+                            </div>
+                        </td>
+                        <td style="font-size: 16px; font-weight: bold; color: #333;">
+                            ${row.count.toLocaleString()}
+                        </td>
+                        <td>
+                            <div class="delta-group">
+                                <span class="${hourClass}">${hourDelta}</span>
+                                <span class="delta-divider">/</span>
+                                <span class="${dayClass}">${dayDelta}</span>
+                            </div>
+                        </td>
+                    </tr>
                 `;
-                tbody.appendChild(tr);
             });
+            
+            // 一次性写入，极大减少手机浏览器的 DOM 渲染压力
+            tbody.innerHTML = tbodyHtml;
 
             drawCharts();
         }
@@ -434,12 +468,8 @@
             const daySnapshots = allData.filter(s => s.date === selectedDate);
             
             if (daySnapshots.length < 1) {
-                myChart.setOption({
-                    title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } }
-                }, true);
-                totalChart.setOption({
-                    title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } }
-                }, true);
+                myChart.setOption({ title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } } }, true);
+                totalChart.setOption({ title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } } }, true);
                 return;
             }
 
