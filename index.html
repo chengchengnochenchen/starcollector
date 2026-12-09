@@ -76,7 +76,6 @@
         
         .brand-name { font-weight: 600; font-size: 15px; color: #222; letter-spacing: 0.5px; }
         
-        /* 心动数字体缩小至 14px，去掉加粗 */
         .count-value { font-size: 14px; color: #333; }
 
         .col-brand-star { text-align: left; padding-left: 20px; }
@@ -147,7 +146,7 @@
 
             .merged-cell span, .delta-group span, td { white-space: nowrap; }
             
-            .count-value { font-size: 12px; } /* 手机端心动数进一步缩小 */
+            .count-value { font-size: 12px; }
             
             .delta-group { flex-direction: column; gap: 2px; font-size: 11px; }
             .delta-divider { display: none; }
@@ -493,7 +492,14 @@
 
             for (let i = 0; i < daySnapshots.length; i++) {
                 const curr = daySnapshots[i];
-                const hourInt = parseInt(curr.time.split(' ')[1].substring(0, 2), 10);
+                
+                // 【核心修改】：提取小时和分钟，并四舍五入到最近的小时
+                // 比如 16:58 算作 17点；16:25 算作 16点
+                const timeParts = curr.time.split(' ')[1].split(':');
+                const hour = parseInt(timeParts[0], 10);
+                const minute = parseInt(timeParts[1], 10);
+                const hourInt = minute >= 30 ? (hour + 1) % 24 : hour;
+
                 curr.rows.forEach(row => {
                     const star = row.star;
                     if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(25).fill(null);
