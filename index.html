@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>星品观察台 - 历史数据看板</title>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <!-- 替换为国内访问极快的静态资源 CDN -->
+    <script src="https://fastly.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <style>
         :root {
             --primary: #ff6b81;
@@ -75,7 +76,6 @@
         }
         
         .brand-name { font-weight: 600; font-size: 15px; color: #222; letter-spacing: 0.5px; }
-        
         .count-value { font-size: 14px; color: #333; }
 
         .col-brand-star { text-align: left; padding-left: 20px; }
@@ -254,40 +254,63 @@
             totalChart.resize();
         });
 
-        async function fetchRecentCSV(url, maxLines = 400) {
-            const res = await fetch(url, { headers: { 'Accept-Encoding': 'gzip' } });
-            if (!res.ok) throw new Error('Network error');
+        // 优化：使用更快的 CDN 并加入超时重试机制
+        async function fetchCSV(url, maxLines = 400) {
+            // 双线路备份，首选国内极速的 jsDelivr CDN
+            const urls = [
+                url.replace('raw.githubusercontent.com', 'fastly.jsdelivr.net'),
+                url // 备用 github raw
+            ];
             
-            const reader = res.body.getReader();
-            const decoder = new TextDecoder('utf-8');
-            let text = '';
-            let done = false;
-            
-            while (!done) {
-                const { value, done: readerDone } = await reader.read();
-                done = readerDone;
-                if (value) {
-                    text += decoder.decode(value, { stream: !done });
-                    if (text.split('\n').length > maxLines) {
-                        reader.cancel(); 
-                        break;
+            for (let u of urls) {
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8秒超时
+                    
+                    const res = await fetch(u, { 
+                        headers: { 'Accept-Encoding': 'gzip' },
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+                    
+                    if (!res.ok) continue;
+                    
+                    const reader = res.body.getReader();
+                    const decoder = new TextDecoder('utf-8');
+                    let text = '';
+                    let done = false;
+                    
+                    while (!done) {
+                        const { value, done: readerDone } = await reader.read();
+                        done = readerDone;
+                        if (value) {
+                            text += decoder.decode(value, { stream: !done });
+                            if (text.split('\n').length > maxLines) {
+                                reader.cancel(); 
+                                break;
+                            }
+                        }
                     }
+                    
+                    const lines = text.trim().split('\n');
+                    const header = lines[0].replace(/^\uFEFF/, '');
+                    const startIndex = Math.max(1, lines.length - maxLines);
+                    const dataLines = lines.slice(startIndex);
+                    if (dataLines.length === 0) return [];
+                    
+                    const headersArr = header.split(',');
+                    return dataLines.map(line => {
+                        const values = line.split(',');
+                        const obj = {};
+                        headersArr.forEach((h, i) => obj[h] = values[i] || '');
+                        return obj;
+                    });
+                } catch (e) {
+                    console.warn("线路加载失败，尝试备用...", e);
+                    // 如果超时，继续下一次循环尝试备用 URL
                 }
             }
-            
-            const lines = text.trim().split('\n');
-            const header = lines[0].replace(/^\uFEFF/, '');
-            const startIndex = Math.max(1, lines.length - maxLines);
-            const dataLines = lines.slice(startIndex);
-            if (dataLines.length === 0) return [];
-            
-            const headersArr = header.split(',');
-            return dataLines.map(line => {
-                const values = line.split(',');
-                const obj = {};
-                headersArr.forEach((h, i) => obj[h] = values[i] || '');
-                return obj;
-            });
+            throw new Error('所有线路加载失败，请刷新重试。');
         }
 
         function getWeekday(dateStr, yearStr) {
@@ -307,10 +330,11 @@
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`;
+            // 构造原始 GitHub raw 链接，内部会自动转换为 CDN
+            const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`;
             
             try {
-                const rawData = await fetchRecentCSV(csvUrl, 400);
+                const rawData = await fetchCSV(rawUrl, 400);
                 
                 rawData.forEach(row => {
                     const time = row['采集时间'];
@@ -331,7 +355,8 @@
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
-                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请刷新重试。</td></tr>';
+                document.getElementById('lastUpdateTime').textContent = "数据加载失败，请刷新重试。";
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请确认网络连接正常。</td></tr>';
             }
         }
 
@@ -480,9 +505,13 @@
             const keyword = document.getElementById('searchInput').value.trim();
             const daySnapshots = allData.filter(s => s.date === selectedDate);
             
+            // 如果当日没有任何数据，显示占位图，防止一片空白
             if (daySnapshots.length < 1) {
-                myChart.setOption({ title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } } }, true);
-                totalChart.setOption({ title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } } }, true);
+                const emptyOption = { 
+                    title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } } 
+                };
+                myChart.setOption(emptyOption, true);
+                totalChart.setOption(emptyOption, true);
                 return;
             }
 
@@ -493,8 +522,6 @@
             for (let i = 0; i < daySnapshots.length; i++) {
                 const curr = daySnapshots[i];
                 
-                // 【核心修改】：提取小时和分钟，并四舍五入到最近的小时
-                // 比如 16:58 算作 17点；16:25 算作 16点
                 const timeParts = curr.time.split(' ')[1].split(':');
                 const hour = parseInt(timeParts[0], 10);
                 const minute = parseInt(timeParts[1], 10);
