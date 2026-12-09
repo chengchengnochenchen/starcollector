@@ -54,7 +54,29 @@
         .delta-label { font-size: 12px; color: #888; margin-right: 4px; }
         .delta-divider { color: #ffd1dc; margin: 0 4px; }
 
-        .chart-control { display: flex; justify-content: center; align-items: center; margin-top: 30px; gap: 10px; }
+        .recent-delta-box {
+            margin: 30px 0 10px 0;
+            padding: 15px 20px;
+            background: #fffafb;
+            border: 1px dashed var(--primary);
+            border-radius: 8px;
+        }
+        .recent-delta-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: var(--primary);
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        .recent-delta-table { width: 100%; margin-bottom: 0; }
+        .recent-delta-table th, .recent-delta-table td {
+            padding: 8px;
+            font-size: 13px;
+            border: 1px solid #ffd1dc;
+        }
+        .recent-delta-table th { background-color: #ffe3e9; color: #d6336c; }
+
+        .chart-control { display: flex; justify-content: center; align-items: center; margin-top: 20px; gap: 10px; }
         select { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; font-size: 14px; outline: none; color: #333; background: white; }
 
         @media (max-width: 768px) {
@@ -63,6 +85,7 @@
             th, td { padding: 8px 4px; font-size: 13px; }
             .star-name { font-size: 14px; }
             .delta-divider { display: none; } 
+            .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
         }
         
         #chart, #totalChart { width: 100%; height: 400px; margin-top: 10px; }
@@ -89,6 +112,20 @@
             <tbody></tbody>
         </table>
 
+        <div class="recent-delta-box">
+            <div class="recent-delta-title">穆祉丞 · 最近5次更新增幅</div>
+            <table class="recent-delta-table" id="recentDeltaTable">
+                <thead>
+                    <tr>
+                        <th>时间</th><th>增幅</th><th>时间</th><th>增幅</th><th>时间</th><th>增幅</th><th>时间</th><th>增幅</th><th>时间</th><th>增幅</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td colspan="10">暂无数据</td></tr>
+                </tbody>
+            </table>
+        </div>
+
         <div class="chart-control">
             <label>选择图表日期：</label>
             <select id="dateSelect" onchange="drawCharts()"></select>
@@ -100,7 +137,7 @@
 
     <script>
         let allData = [];
-        let snapshotsMap = {}; // 按时间点分组的数据
+        let snapshotsMap = {}; 
         let myChart = echarts.init(document.getElementById('chart'));
         let totalChart = echarts.init(document.getElementById('totalChart'));
 
@@ -109,7 +146,6 @@
             totalChart.resize();
         });
 
-        // 简单 CSV 解析器
         function parseCSV(text) {
             const lines = text.split('\n');
             const result = [];
@@ -118,7 +154,6 @@
             for (let i = 1; i < lines.length; i++) {
                 const line = lines[i].trim();
                 if (!line) continue;
-                // 简易处理，假设品牌/明星里没有英文逗号（如果有需更复杂解析）
                 const values = line.split(',');
                 const obj = {};
                 headers.forEach((header, index) => {
@@ -132,7 +167,8 @@
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
             const owner = window.location.hostname.split('.')[0];
-            const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/data/history_board.csv`;
+            // 读取根目录的 board.csv
+            const csvUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${new Date().getTime()}`;
             
             try {
                 const res = await fetch(csvUrl);
@@ -140,7 +176,6 @@
                 const text = await res.text();
                 const rawData = parseCSV(text);
                 
-                // 整理数据：按照采集时间分类
                 rawData.forEach(row => {
                     const time = row['采集时间'];
                     if (!snapshotsMap[time]) {
@@ -162,15 +197,55 @@
                     });
                 });
 
-                // 转回数组并排序
                 allData = Object.values(snapshotsMap).sort((a, b) => new Date(a.time) - new Date(b.time));
                 
                 initDateSelect();
+                renderRecentDelta();
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
-                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请确认仓库中是否已生成 history_board.csv。</td></tr>';
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败，请确认仓库根目录中是否已生成 board.csv。</td></tr>';
             }
+        }
+
+        function renderRecentDelta() {
+            const tbody = document.querySelector('#recentDeltaTable tbody');
+            tbody.innerHTML = '';
+            
+            let recentRecords = [];
+            for (let i = allData.length - 1; i >= 0; i--) {
+                const snap = allData[i];
+                const row = snap.rows.find(r => r.star.includes('穆祉丞'));
+                if (row && row.delta !== null) {
+                    recentRecords.push({
+                        time: snap.time.split(' ')[1].substring(0, 5),
+                        delta: row.delta
+                    });
+                }
+                if (recentRecords.length === 5) break;
+            }
+
+            if (recentRecords.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" style="color:#999;">暂无穆祉丞的增幅记录</td></tr>';
+                return;
+            }
+
+            const tr = document.createElement('tr');
+            let html = '';
+            
+            const displayData = recentRecords.reverse();
+            for (let i = 0; i < 5; i++) {
+                if (i < displayData.length) {
+                    const rec = displayData[i];
+                    const sign = rec.delta > 0 ? '+' : '';
+                    const color = rec.delta > 0 ? 'up' : (rec.delta < 0 ? 'down' : '');
+                    html += `<td>${rec.time}</td><td class="${color}">${sign}${rec.delta}</td>`;
+                } else {
+                    html += `<td>-</td><td>-</td>`;
+                }
+            }
+            tr.innerHTML = html;
+            tbody.appendChild(tr);
         }
 
         function initDateSelect() {
@@ -197,7 +272,6 @@
             
             document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentSnapshot.time}`;
 
-            // 查找今天最早的一条
             const todaySnapshots = allData.filter(s => s.date === currentSnapshot.date);
             const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
 
@@ -209,7 +283,6 @@
 
                 const isTarget = row.star.includes('穆祉丞') || (keyword && row.star.includes(keyword));
 
-                // 排名变化
                 let rankChange = '-';
                 let rankClass = '';
                 if (prevSnapshot) {
@@ -221,7 +294,6 @@
                     }
                 }
 
-                // 小时增幅（直接取 CSV 里的值）
                 let hourDelta = '—';
                 let hourClass = '';
                 if (row.delta !== null) {
@@ -230,7 +302,6 @@
                     else { hourDelta = '0'; }
                 }
 
-                // 本日增幅
                 let dayDelta = '—';
                 let dayClass = '';
                 if (todayStart) {
@@ -307,7 +378,6 @@
                     }
                     totalSeriesMap[star][hourInt] = row.count;
 
-                    // 增幅直接用 CSV 里的结果
                     if (row.delta !== null) {
                         if (!deltaSeriesMap[star]) {
                             deltaSeriesMap[star] = new Array(24).fill(null);
@@ -317,10 +387,8 @@
                 });
             }
 
-            // 判断当前要高亮谁
             const highlightStar = keyword && keyword !== '穆祉丞' ? Object.keys(totalSeriesMap).find(s => s.includes(keyword)) : '穆祉丞';
 
-            // 图表 1：增幅
             const deltaSeries = [];
             for (let star in deltaSeriesMap) {
                 if (keyword && star !== highlightStar) continue;
@@ -343,7 +411,6 @@
                 series: deltaSeries
             }, true);
 
-            // 图表 2：总数
             const totalSeries = [];
             for (let star in totalSeriesMap) {
                 if (keyword && star !== highlightStar) continue;
