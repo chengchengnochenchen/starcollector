@@ -9,17 +9,29 @@ from pathlib import Path
 
 ENDPOINT = 'https://api.weibo.cn/2/!/brandengine/new_brand_star'
 
-def get_previous_snapshot(data_dir):
-    """读取上一次最新的 JSON 快照（如果有的话）"""
-    json_files = sorted(data_dir.glob('snapshot_*.json'))
-    if not json_files:
-        return None
-    # 取最新的一个文件
-    latest_file = json_files[-1]
+def get_previous_data_from_csv(csv_path):
+    """从历史 CSV 中提取上一条记录，用于计算增幅"""
+    if not csv_path.exists():
+        return None, {}
+    
+    prev_period = None
+    prev_rows = {}
+    last_time = ""
+    
     try:
-        return json.loads(latest_file.read_text(encoding='utf-8'))
+        with csv_path.open('r', encoding='utf-8-sig', newline='') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                # 只保留最后时间戳的数据
+                if row['采集时间'] != last_time:
+                    last_time = row['采集时间']
+                    prev_period = row['周期']
+                    prev_rows = {}
+                prev_rows[row['条目ID']] = int(row['心动数'])
     except Exception:
-        return None
+        pass
+    
+    return prev_period, prev_rows
 
 def main():
     query = {
@@ -49,19 +61,18 @@ def main():
     if not items or len(items) >= 1000:
         raise SystemExit('Empty board or page limit reached.')
 
-    # 获取上一次的数据用于对比
     out_dir = Path('data')
     out_dir.mkdir(exist_ok=True)
-    prev_snapshot = get_previous_snapshot(out_dir)
-    prev_rows = {}
-    prev_period = None
-    if prev_snapshot:
-        prev_period = prev_snapshot.get('period')
-        for r in prev_snapshot.get('rows', []):
-            prev_rows[r['id']] = r['count']
-
+    csv_path = out_dir / 'history_board.csv'
+    
+    # 获取上一次的数据
+    prev_period, prev_rows = get_previous_data_from_csv(csv_path)
     current_period = data.get('date')
-    rows = []
+    
+    now_bj = datetime.now(timezone(timedelta(hours=8)))
+    observed_at = now_bj.strftime('%Y-%m-%d %H:%M:%S')
+
+    rows_to_write = []
     for item in items:
         score = item.get('atrraction_score')
         if type(score) is not int:
@@ -69,66 +80,37 @@ def main():
         
         item_id = str(item.get('id'))
         
-        # 计算新增和涨幅
         delta = None
         growth = None
-        # 只有当前周期和上一次周期一致时，才进行对比
         if prev_period == current_period and item_id in prev_rows:
             prev_count = prev_rows[item_id]
             delta = score - prev_count
             growth = round((delta / prev_count) * 100, 2) if prev_count > 0 else 0.0
             
-        rows.append({
-            'id': item_id,
-            'rank': item.get('rank'),
-            'brand': item.get('brand_name', ''),
-            'star': item.get('star_name', ''),
-            'count': score,
-            'delta': delta,
-            'growth': growth,
-            'announcement_date': item.get('start_time') or None,
-        })
+        delta_str = f"{delta:+}" if delta is not None else '—'
+        growth_str = f"{growth:+.2f}%" if growth is not None else '—'
 
-    # 获取纯北京时间格式
-    now_bj = datetime.now(timezone(timedelta(hours=8)))
-    observed_at = now_bj.strftime('%Y-%m-%d %H:%M:%S')
-    file_timestamp = now_bj.strftime('%Y%m%d_%H%M%S')
-    
-    snapshot = {'observed_at': observed_at, 'period': current_period, 'rows': rows}
+        rows_to_write.append([
+            observed_at,
+            current_period,
+            item.get('rank'),
+            item_id,
+            item.get('brand_name', ''),
+            item.get('star_name', ''),
+            item.get('start_time') or '—',
+            score,
+            delta_str,
+            growth_str
+        ])
 
-    # 1. 保存原始 JSON 文件
-    filename = f"snapshot_{file_timestamp}.json"
-    (out_dir / filename).write_text(
-        json.dumps(snapshot, ensure_ascii=False, indent=2),
-        encoding='utf-8',
-    )
-    print(f'Saved {len(rows)} rows to {filename}')
-
-    # 2. 生成最新的 CSV 表格
-    csv_path = out_dir / 'latest_board.csv'
-    with csv_path.open('w', encoding='utf-8-sig', newline='') as f:
+    file_exists = csv_path.exists()
+    with csv_path.open('a', encoding='utf-8-sig', newline='') as f:
         writer = csv.writer(f)
-        # 表头增加了“本轮新增”和“涨幅”
-        writer.writerow(['采集时间', '周期', '排名', '条目ID', '品牌', '明星', '官宣日期', '心动数', '本轮新增', '涨幅(%)'])
-        for r in rows:
-            # 格式化显示：如果没有对比数据，显示 “—”
-            delta_str = f"{r['delta']:+}" if r['delta'] is not None else '—'
-            growth_str = f"{r['growth']:+.2f}%" if r['growth'] is not None else '—'
-            
-            writer.writerow([
-                observed_at, 
-                current_period, 
-                r['rank'], 
-                r['id'], 
-                r['brand'], 
-                r['star'], 
-                r['announcement_date'], 
-                r['count'],
-                delta_str,
-                growth_str
-            ])
+        if not file_exists:
+            writer.writerow(['采集时间', '周期', '排名', '条目ID', '品牌', '明星', '官宣日期', '心动数', '本轮新增', '涨幅(%)'])
+        writer.writerows(rows_to_write)
     
-    print(f'Updated table: latest_board.csv')
+    print(f'Appended {len(rows_to_write)} rows to history_board.csv')
 
 if __name__ == '__main__':
     main()
