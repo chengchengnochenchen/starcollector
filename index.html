@@ -263,45 +263,33 @@
             totalChart.resize();
         });
 
-        async function fetchCSVWithFallback(repo, owner) {
-            const cacheBuster = new Date().getTime();
-            const urls = [
-                `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${cacheBuster}`, 
-                `https://gcore.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${cacheBuster}`,   
-                `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${cacheBuster}` 
-            ];
+        // 【终极绝杀】：放弃所有 CDN，直接请求 GitHub 官方 API 获取纯文本，保证 100% 没缓存
+        async function fetchRawCSV(repo, owner) {
+            const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;
             
-            for (let u of urls) {
-                try {
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 8000); 
-                    
-                    const res = await fetch(u, { signal: controller.signal });
-                    clearTimeout(timeoutId);
-                    if (!res.ok) continue;
-                    
-                    const text = await res.text();
-                    const lines = text.trim().split('\n');
-                    const header = lines[0].replace(/^\uFEFF/, '');
-                    
-                    const maxLines = 200;
-                    const startIndex = Math.max(1, lines.length - maxLines);
-                    const dataLines = lines.slice(startIndex);
-                    
-                    if (dataLines.length === 0) return [];
-                    
-                    const headersArr = header.split(',');
-                    return dataLines.map(line => {
-                        const values = line.split(',');
-                        const obj = {};
-                        headersArr.forEach((h, i) => obj[h] = values[i] || '');
-                        return obj;
-                    });
-                } catch (e) {
-                    console.warn("线路加载失败，尝试备用...", e);
-                }
-            }
-            throw new Error('所有线路加载失败');
+            const res = await fetch(apiUrl, {
+                headers: { 'Accept': 'application/vnd.github.v3.raw' }
+            });
+            
+            if (!res.ok) throw new Error('API请求失败');
+            
+            const text = await res.text();
+            const lines = text.trim().split('\n');
+            const header = lines[0].replace(/^\uFEFF/, '');
+            
+            const maxLines = 200;
+            const startIndex = Math.max(1, lines.length - maxLines);
+            const dataLines = lines.slice(startIndex);
+            
+            if (dataLines.length === 0) return [];
+            
+            const headersArr = header.split(',');
+            return dataLines.map(line => {
+                const values = line.split(',');
+                const obj = {};
+                headersArr.forEach((h, i) => obj[h] = values[i] || '');
+                return obj;
+            });
         }
 
         function getWeekday(dateStr, yearStr) {
@@ -323,7 +311,7 @@
             const owner = window.location.hostname.split('.')[0];
             
             try {
-                const rawData = await fetchCSVWithFallback(repo, owner);
+                const rawData = await fetchRawCSV(repo, owner);
                 
                 if (rawData.length === 0) throw new Error("CSV 数据为空");
 
@@ -340,7 +328,7 @@
                     });
                 });
 
-                // 【核心修复】：iOS Safari 不认 "YYYY-MM-DD HH:MM:SS"，必须把空格换成 "T"
+                // 修复 iOS Safari 无法识别 "YYYY-MM-DD HH:MM:SS" 的 Bug
                 allData = Object.values(snapshotsMap).sort((a, b) => {
                     return new Date(a.time.replace(' ', 'T')) - new Date(b.time.replace(' ', 'T'));
                 });
@@ -350,8 +338,8 @@
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
-                document.getElementById('lastUpdateTime').innerHTML = '<span style="color:red;">数据加载失败，请切换网络或刷新重试</span>';
-                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red; padding: 20px;">网络超时或数据尚未生成。如果刚配置完，请去 GitHub 手动触发一次脚本。</td></tr>';
+                document.getElementById('lastUpdateTime').innerHTML = '<span style="color:red;">数据加载失败，请刷新或稍后重试</span>';
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red; padding: 20px;">请求异常。如果持续失败，可能是 GitHub API 频率限制，请稍后再试。</td></tr>';
             }
         }
 
