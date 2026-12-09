@@ -57,16 +57,14 @@
         .merged-cell, .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
         .merged-cell .sub-item { font-size: 13px; color: #555; }
         
-        /* 修改为柔和的焦糖橘色，降低饱和度 */
         .star-name { 
             font-weight: bold; 
             font-size: 14px; 
-            color: #d85c27; /* 焦糖橘 */
+            color: #d85c27; 
             display: flex;
             align-items: center;
             gap: 6px;
         }
-        /* 分隔线改为柔和的浅灰粉色 */
         .star-name::before {
             content: "";
             display: inline-block;
@@ -92,7 +90,6 @@
         .delta-group { font-size: 15px; font-weight: bold; }
         .delta-divider { color: #ffd1dc; margin: 0 4px; font-weight: normal; font-size: 14px; }
 
-        /* 最近5次增量小表格 */
         .recent-delta-box {
             margin: 0 auto 20px auto;
             max-width: 400px;
@@ -428,7 +425,8 @@
                 return;
             }
 
-            const timeX = Array.from({length: 24}, (_, i) => i.toString()); 
+            // 核心修改：强制 X 轴为 0 到 24（共25个点）
+            const timeX = Array.from({length: 25}, (_, i) => i.toString()); 
             const deltaSeriesMap = {}; 
             const totalSeriesMap = {};
 
@@ -437,10 +435,11 @@
                 const hourInt = parseInt(curr.time.split(' ')[1].substring(0, 2), 10);
                 curr.rows.forEach(row => {
                     const star = row.star;
-                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(24).fill(null);
+                    // 初始化数组长度为 25
+                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(25).fill(null);
                     totalSeriesMap[star][hourInt] = row.count;
                     if (row.delta !== null) {
-                        if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(24).fill(null);
+                        if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(25).fill(null);
                         deltaSeriesMap[star][hourInt] = row.delta;
                     }
                 });
