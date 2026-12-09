@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>星品观察台 - 数据看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --primary: #ff6b81;
+            --secondary: #ff9a9e;
+            --bg: #fff0f5;
+            --text: #333;
+        }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(255, 107, 129, 0.15);
+            padding: 20px;
+        }
+        h1 {
+            color: var(--primary);
+            text-align: center;
+            margin-bottom: 5px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #888;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+        .filter-box {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        input {
+            padding: 8px 12px;
+            border: 1px solid var(--secondary);
+            border-radius: 6px;
+            outline: none;
+            font-size: 16px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 30px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: center;
+            border-bottom: 1px solid #ffe3e9;
+        }
+        th {
+            background-color: var(--primary);
+            color: white;
+            font-weight: normal;
+        }
+        tr:hover {
+            background-color: #fff5f7;
+        }
+        .up { color: #ff4757; font-weight: bold; }
+        .down { color: #2ed573; font-weight: bold; }
+        #chart {
+            width: 100%;
+            height: 400px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>星品观察台</h1>
+        <div class="subtitle">每小时心动数跟踪看板</div>
+        
+        <div class="filter-box">
+            查找明星或品牌：<input type="text" id="searchInput" placeholder="输入 吴磊 或 品牌名" value="吴磊">
+            <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer;">查询</button>
+        </div>
+
+        <table id="dataTable">
+            <thead>
+                <tr>
+                    <th>排名</th>
+                    <th>排名变化</th>
+                    <th>品牌</th>
+                    <th>明星</th>
+                    <th>心动数</th>
+                    <th>小时增幅</th>
+                    <th>本日增幅</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <div id="chart"></div>
+    </div>
+
+    <script>
+        let allSnapshots = [];
+        let myChart = echarts.init(document.getElementById('chart'));
+
+        // 获取 GitHub 仓库的文件列表
+        async function loadData() {
+            const repo = window.location.pathname.split('/')[1];
+            const owner = window.location.hostname.split('.')[0];
+            
+            // 使用 GitHub API 获取 data 文件夹下的所有文件
+            const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/data`;
+            try {
+                const res = await fetch(apiUrl);
+                const files = await res.json();
+                
+                // 过滤出 json 文件并排序
+                const jsonFiles = files.filter(f => f.name.endsWith('.json') && f.name.startsWith('snapshot_')).sort((a, b) => a.name.localeCompare(b.name));
+                
+                // 限制最多读取最近的 24 个文件，防止卡顿
+                const recentFiles = jsonFiles.slice(-24);
+                
+                for (let f of recentFiles) {
+                    const rawRes = await fetch(f.download_url);
+                    const data = await rawRes.json();
+                    allSnapshots.push(data);
+                }
+                updateView();
+            } catch (e) {
+                console.error("加载数据失败", e);
+                document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="7">数据加载中或 GitHub API 请求受限，请稍后刷新。</td></tr>';
+            }
+        }
+
+        function updateView() {
+            if (allSnapshots.length === 0) return;
+            
+            const keyword = document.getElementById('searchInput').value.trim();
+            const currentData = allSnapshots[allSnapshots.length - 1];
+            const prevData = allSnapshots.length > 1 ? allSnapshots[allSnapshots.length - 2] : null;
+            
+            // 当天最早的一条数据（用于计算本日增幅）
+            const todayStr = currentData.observed_at.split(' ')[0];
+            const todayStartData = allSnapshots.find(s => s.observed_at.startsWith(todayStr));
+
+            // 1. 渲染表格
+            const tbody = document.querySelector('#dataTable tbody');
+            tbody.innerHTML = '';
+            
+            let targetRow = null;
+            currentData.rows.forEach(row => {
+                if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
+
+                // 计算排名变化
+                let rankChange = '—';
+                let rankClass = '';
+                if (prevData) {
+                    const prevRow = prevData.rows.find(r => r.id === row.id);
+                    if (prevRow) {
+                        const diff = prevRow.rank - row.rank;
+                        if (diff > 0) { rankChange = `↑${diff}`; rankClass = 'up'; }
+                        else if (diff < 0) { rankChange = `↓${Math.abs(diff)}`; rankClass = 'down'; }
+                        else { rankChange = '-'; }
+                    }
+                }
+
+                // 计算小时增幅
+                let hourDelta = '—';
+                let hourClass = '';
+                if (prevData) {
+                    const prevRow = prevData.rows.find(r => r.id === row.id);
+                    if (prevRow) {
+                        const diff = row.count - prevRow.count;
+                        if (diff > 0) { hourDelta = `+${diff}`; hourClass = 'up'; }
+                        else if (diff < 0) { hourDelta = `${diff}`; hourClass = 'down'; }
+                        else { hourDelta = '0'; }
+                    }
+                }
+
+                // 计算本日增幅
+                let dayDelta = '—';
+                let dayClass = '';
+                if (todayStartData) {
+                    const startRow = todayStartData.rows.find(r => r.id === row.id);
+                    if (startRow) {
+                        const diff = row.count - startRow.count;
+                        if (diff > 0) { dayDelta = `+${diff}`; dayClass = 'up'; }
+                        else if (diff < 0) { dayDelta = `${diff}`; dayClass = 'down'; }
+                        else { dayDelta = '0'; }
+                    }
+                }
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${row.rank}</td>
+                    <td class="${rankClass}">${rankChange}</td>
+                    <td>${row.brand}</td>
+                    <td><strong>${row.star}</strong></td>
+                    <td>${row.count.toLocaleString()}</td>
+                    <td class="${hourClass}">${hourDelta}</td>
+                    <td class="${dayClass}">${dayDelta}</td>
+                `;
+                tbody.appendChild(tr);
+                
+                // 如果匹配关键字（如吴磊），记录下来用于画图
+                if (!targetRow && row.star.includes(keyword)) {
+                    targetRow = row;
+                }
+            });
+
+            // 2. 绘制折线图
+            drawChart(targetRow);
+        }
+
+        function drawChart(targetRow) {
+            if (!targetRow) {
+                myChart.clear();
+                return;
+            }
+
+            // 找出所有包含该条目的快照，计算每小时涨幅
+            let chartData = [];
+            for (let i = 1; i < allSnapshots.length; i++) {
+                const curr = allSnapshots[i];
+                const prev = allSnapshots[i-1];
+                
+                // 必须是同一周期
+                if (curr.period !== prev.period) continue;
+
+                const cRow = curr.rows.find(r => r.id === targetRow.id);
+                const pRow = prev.rows.find(r => r.id === targetRow.id);
+                
+                if (cRow && pRow) {
+                    const timeStr = curr.observed_at.split(' ')[1].substring(0, 5); // 截取 HH:MM
+                    chartData.push({
+                        time: timeStr,
+                        delta: cRow.count - pRow.count
+                    });
+                }
+            }
+
+            const option = {
+                title: { text: `${targetRow.brand} - ${targetRow.star} 每小时涨幅`, left: 'center', textStyle: { color: '#ff6b81' } },
+                tooltip: { trigger: 'axis' },
+                xAxis: { 
+                    type: 'category', 
+                    data: chartData.map(d => d.time),
+                    axisLine: { lineStyle: { color: '#ff9a9e' } }
+                },
+                yAxis: { 
+                    type: 'value',
+                    splitLine: { lineStyle: { color: '#ffe3e9' } }
+                },
+                series: [{
+                    data: chartData.map(d => d.delta),
+                    type: 'line',
+                    smooth: true,
+                    itemStyle: { color: '#ff6b81' },
+                    lineStyle: { width: 3, color: '#ff6b81' },
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: 'rgba(255, 107, 129, 0.5)' },
+                            { offset: 1, color: 'rgba(255, 154, 158, 0.1)' }
+                        ])
+                    }
+                }]
+            };
+            myChart.setOption(option);
+        }
+
+        // 回车搜索
+        document.getElementById('searchInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') updateView();
+        });
+
+        // 初始化
+        loadData();
+    </script>
+</body>
+</html>
