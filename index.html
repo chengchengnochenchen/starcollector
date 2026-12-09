@@ -14,7 +14,7 @@
             --highlight-bg: #fff0f5;
         }
         body {
-            font-family: 'Microsoft YaHei', sans-serif;
+            font-family: 'Microsoft YaHei', -apple-system, sans-serif;
             background-color: var(--bg);
             color: var(--text);
             margin: 0;
@@ -57,17 +57,30 @@
         .merged-cell, .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
         .merged-cell .sub-item { font-size: 13px; color: #555; }
         
-        /* 明星名字标签化样式 */
+        /* 极简优雅风：去掉背景，只用颜色和排版区分 */
         .star-name { 
-            font-weight: bold; 
-            font-size: 13px; 
-            color: var(--primary); 
-            background-color: #ffe3e9; /* 浅粉色背景 */
-            padding: 3px 8px; /* 内边距让它像个标签 */
-            border-radius: 6px; /* 圆角 */
-            border: 1px solid #ffc2ce; /* 边框 */
+            font-weight: normal; 
+            font-size: 14px; 
+            color: #e05e73; /* 玫瑰粉 */
+            display: flex;
+            align-items: center;
+            gap: 6px;
         }
-        .brand-name { font-weight: bold; font-size: 15px; color: #333; }
+        /* 使用伪元素加一条极细的分隔线，代替生硬的空格 */
+        .star-name::before {
+            content: "";
+            display: inline-block;
+            width: 1px;
+            height: 12px;
+            background-color: #ffd1dc;
+        }
+        
+        .brand-name { 
+            font-weight: 600; 
+            font-size: 15px; 
+            color: #222; 
+            letter-spacing: 0.5px;
+        }
         
         /* 品牌/明星列左对齐 */
         .col-brand-star {
@@ -78,16 +91,19 @@
             justify-content: flex-start;
         }
 
-        tr.muzhicheng-row { background-color: var(--highlight-bg); box-shadow: inset 0 0 10px rgba(255, 107, 129, 0.2); }
+        /* 穆祉丞整行高亮 */
+        tr.muzhicheng-row { background-color: var(--highlight-bg); box-shadow: inset 0 0 10px rgba(255, 107, 129, 0.1); }
         tr.muzhicheng-row td { font-weight: bold; color: #d6336c; }
-        tr.muzhicheng-row .star-name { background-color: var(--primary); color: white; border-color: var(--primary); }
+        /* 穆祉丞名字在行内变成更深的红 */
+        tr.muzhicheng-row .star-name { color: #b01e42; font-weight: bold; }
+        tr.muzhicheng-row .star-name::before { background-color: #ff9a9e; }
         
         tr:hover { background-color: #fff5f7; }
         .up { color: #ff4757; font-weight: bold; }
         .down { color: #2ed573; font-weight: bold; }
         
         .delta-group { font-size: 15px; font-weight: bold; }
-        .delta-divider { color: #ff6b81; margin: 0 4px; font-weight: normal; }
+        .delta-divider { color: #ffd1dc; margin: 0 4px; font-weight: normal; font-size: 14px; }
 
         .recent-delta-box {
             margin: 0 auto 20px auto;
@@ -117,8 +133,10 @@
 
         @media (max-width: 768px) {
             .container { padding: 15px; }
-            .merged-cell, .delta-group { flex-direction: column; gap: 4px; }
-            th, td { padding: 8px 4px; font-size: 13px; }
+            .merged-cell, .delta-group { flex-direction: column; gap: 2px; }
+            th, td { padding: 10px 4px; font-size: 13px; }
+            .star-name::before { display: none; } /* 手机端去掉竖线，防止占位置 */
+            .star-name { font-size: 12px; color: #e05e73; }
             .delta-divider { display: none; } 
             .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
             .recent-delta-box { padding: 10px; }
