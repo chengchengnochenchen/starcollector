@@ -263,7 +263,7 @@
             totalChart.resize();
         });
 
-        // 【终极修复】：直接下载全量文本，不再提前截断！
+        // 【核心修复】：直接读取全量 text，不再用流式截断
         async function fetchCSVWithFallback(repo, owner) {
             const cacheBuster = new Date().getTime();
             const urls = [
@@ -277,17 +277,17 @@
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 8000); 
                     
+                    // 直接拉取完整文件，因为我们的 csv 只有几 KB，瞬间就能下完
                     const res = await fetch(u, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (!res.ok) continue;
                     
                     const text = await res.text();
                     const lines = text.trim().split('\n');
-                    
-                    // 从后往前数，凑齐 5 次不同的采集时间就停止。
-                    // 因为一次抓取是 24 条，5次抓取大约是 120 行。这里给足 200 行的余量。
-                    const maxLines = 200; 
                     const header = lines[0].replace(/^\uFEFF/, '');
+                    
+                    // 从下往上截取最后 200 行（足够包含最近 5 次更新）
+                    const maxLines = 200;
                     const startIndex = Math.max(1, lines.length - maxLines);
                     const dataLines = lines.slice(startIndex);
                     
@@ -358,8 +358,6 @@
             const tbody = document.querySelector('#recentDeltaTable tbody');
             tbody.innerHTML = '';
             let recentRecords = [];
-            
-            // 这里的逻辑也是从最后一条（最新）往前找，精准取 5 次
             for (let i = allData.length - 1; i >= 0; i--) {
                 const snap = allData[i];
                 const row = snap.rows.find(r => r.star.includes('穆祉丞'));
