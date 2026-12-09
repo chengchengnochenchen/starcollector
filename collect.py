@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import csv
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
@@ -21,6 +22,7 @@ def main():
     url = ENDPOINT + '?' + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    
     with opener.open(req, timeout=30) as resp:
         raw = json.load(resp)
 
@@ -54,12 +56,25 @@ def main():
 
     out_dir = Path('data')
     out_dir.mkdir(exist_ok=True)
+    
+    # 1. 保存原始 JSON 文件
     filename = f"snapshot_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     (out_dir / filename).write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2),
         encoding='utf-8',
     )
     print(f'Saved {len(rows)} rows to {filename}')
+
+    # 2. 生成最新的 CSV 表格（始终覆盖同一个文件，方便你随时看最新数据）
+    csv_path = out_dir / 'latest_board.csv'
+    with csv_path.open('w', encoding='utf-8-sig', newline='') as f:
+        writer = csv.writer(f)
+        # 表头
+        writer.writerow(['采集时间', '周期', '排名', '条目ID', '品牌', '明星', '官宣日期', '心动数'])
+        for r in rows:
+            writer.writerow([observed_at, data.get('date'), r['rank'], r['id'], r['brand'], r['star'], r['announcement_date'], r['count']])
+    
+    print(f'Updated table: latest_board.csv')
 
 if __name__ == '__main__':
     main()
