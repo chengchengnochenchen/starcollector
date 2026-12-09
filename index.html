@@ -52,17 +52,16 @@
         input[type="text"] { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 200px; }
         
         table { width: 100%; border-collapse: collapse; margin-bottom: 30px; text-align: center; background: white; }
-        th, td { border: 1px solid #ffd1dc; padding: 12px 8px; }
-        th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; }
+        th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; text-align: center !important; padding: 12px 8px; border: 1px solid #ffd1dc; }
+        td { border: 1px solid #ffd1dc; padding: 12px 8px; }
         
-        .merged-cell, .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+        .merged-cell { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
         .merged-cell .sub-item { font-size: 13px; color: #555; }
         
-        /* 明星名字改为玫瑰粉 */
         .star-name { 
             font-weight: bold; 
             font-size: 14px; 
-            color: #d6336c; /* 玫瑰粉 */
+            color: #d6336c;
             display: flex;
             align-items: center;
             gap: 6px;
@@ -86,21 +85,17 @@
         tr.muzhicheng-row .star-name::before { background-color: #ff9a9e; }
         
         tr:hover { background-color: #fff5f7; }
-        .up { color: #ff4757; font-weight: bold; }
-        .down { color: #2ed573; font-weight: bold; }
         
-        .delta-group { font-size: 15px; font-weight: bold; }
-        .delta-divider { color: #ffd1dc; margin: 0 4px; font-weight: normal; font-size: 14px; }
+        .up-hour { color: #ff4757; font-weight: bold; }
+        .down-hour { color: #2ed573; font-weight: bold; }
+        .up-day { color: #20b2aa; font-weight: bold; }
+        .down-day { color: #2ed573; font-weight: bold; }
+        
+        .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: bold; }
+        .delta-divider { color: #ffd1dc; margin: 0 2px; font-weight: normal; font-size: 13px; }
 
-        /* 日期和星期的样式 */
-        .date-cell {
-            color: #d6336c;
-        }
-        .weekday-text {
-            color: #999; /* 灰色 */
-            font-size: 13px;
-            margin-left: 4px;
-        }
+        .date-cell { color: #d6336c; }
+        .weekday-text { color: #999; font-size: 13px; margin-left: 4px; }
 
         .recent-delta-box {
             margin: 0 auto 20px auto;
@@ -122,6 +117,7 @@
             padding: 8px;
             font-size: 13px;
             border: 1px solid #ffd1dc;
+            text-align: center;
         }
         .recent-delta-table th { background-color: #ffe3e9; color: #d6336c; }
         .recent-delta-table tr:hover { background-color: #fffafb; }
@@ -129,32 +125,46 @@
         .chart-control { display: flex; justify-content: center; align-items: center; margin-top: 20px; gap: 10px; }
         
         input[type="date"] { 
-            padding: 8px 12px; 
-            border: 1px solid var(--secondary); 
-            border-radius: 6px; 
-            font-size: 14px; 
-            outline: none; 
-            color: #333; 
-            background: white; 
-            font-family: inherit;
-            cursor: pointer;
+            padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; font-size: 14px; outline: none; color: #333; background: white; font-family: inherit; cursor: pointer;
         }
 
-        /* 移动端适配 */
+        /* 移动端深度优化 */
         @media (max-width: 768px) {
-            .container { padding: 15px; }
-            table, th, td, .merged-cell .sub-item, .star-name, .brand-name, .delta-group {
-                font-size: 13px !important;
-            }
-            th, td { padding: 10px 4px; }
-            .star-name::before { display: none; }
-            .delta-divider { display: none; } 
-            .recent-delta-table th, .recent-delta-table td { font-size: 13px; padding: 6px 2px; }
-            .recent-delta-box { padding: 10px; max-width: 100%; }
-            .col-brand-star { padding-left: 8px; }
+            .container { padding: 10px; }
             
-            /* 品牌明星上下排，减少左右宽度占用 */
-            .col-brand-star .merged-cell { flex-direction: column; align-items: flex-start; gap: 2px; }
+            /* 表头优化：不换行，字号缩小 */
+            th { font-size: 12px !important; padding: 10px 2px; white-space: nowrap; }
+            td { padding: 10px 2px; }
+            
+            /* 品牌明星纵向排列，节省横向空间 */
+            .col-brand-star { padding-left: 4px; padding-right: 4px; }
+            .col-brand-star .merged-cell { 
+                flex-direction: column; 
+                align-items: center; 
+                gap: 4px; 
+            }
+            .brand-name { font-size: 13px; text-align: center; word-break: break-all; }
+            .star-name { font-size: 12px; display: block; }
+            .star-name::before { display: none; }
+
+            /* 时/日 增幅简化排版 */
+            .delta-group { 
+                flex-direction: column; 
+                gap: 2px; 
+                font-size: 13px;
+            }
+            .delta-divider { display: none; }
+            
+            /* 添加时和日的标识 */
+            .delta-group span:nth-child(1)::before { content: "时 "; color: #999; font-size: 11px; font-weight: normal; }
+            .delta-group span:nth-child(3)::before { content: "日 "; color: #999; font-size: 11px; font-weight: normal; }
+
+            /* 日期字号统一 */
+            .date-cell, .weekday-text { font-size: 12px; }
+            .weekday-text { margin-left: 0; display: block; } /* 星期换行显示 */
+            
+            .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
+            .recent-delta-box { padding: 10px; max-width: 100%; }
             
             tr:hover { background-color: transparent; }
             tr.muzhicheng-row:hover { background-color: var(--highlight-bg); }
@@ -196,7 +206,7 @@
         <table id="dataTable">
             <thead>
                 <tr>
-                    <th>排名</th><th>官宣日期</th><th style="text-align:left; padding-left:20px;">品牌 / 明星</th><th>心动数</th><th>时 / 日 增幅</th>
+                    <th>排名</th><th>官宣日期</th><th>品牌 / 明星</th><th>心动数</th><th>时 / 日 增幅</th>
                 </tr>
             </thead>
             <tbody></tbody>
@@ -212,7 +222,6 @@
     </div>
 
     <script>
-        // 水印
         function generateWatermark() {
             const canvas = document.getElementById('watermark-layer');
             const ctx = canvas.getContext('2d');
@@ -287,7 +296,6 @@
             });
         }
 
-        // 获取星期，只返回“一”、“二”等
         function getWeekday(dateStr, yearStr) {
             if (!dateStr || dateStr === '—') return '';
             try {
@@ -364,7 +372,7 @@
                     let colorClass = '';
                     if (rec.delta !== null) {
                         deltaStr = rec.delta > 0 ? `+${rec.delta}` : rec.delta;
-                        colorClass = rec.delta > 0 ? 'up' : (rec.delta < 0 ? 'down' : '');
+                        colorClass = rec.delta > 0 ? 'up-hour' : (rec.delta < 0 ? 'down-hour' : '');
                     }
                     html += `<tr><td>${rec.time}</td><td>${rec.count.toLocaleString()}</td><td class="${colorClass}">${deltaStr}</td></tr>`;
                 } else {
@@ -410,15 +418,15 @@
                     const prevRow = prevSnapshot.rows.find(r => r.id === row.id);
                     if (prevRow) {
                         const diff = prevRow.rank - row.rank;
-                        if (diff > 0) { rankChange = `↑${diff}`; rankClass = 'up'; }
-                        else if (diff < 0) { rankChange = `↓${Math.abs(diff)}`; rankClass = 'down'; }
+                        if (diff > 0) { rankChange = `↑${diff}`; rankClass = 'up-hour'; }
+                        else if (diff < 0) { rankChange = `↓${Math.abs(diff)}`; rankClass = 'down-hour'; }
                     }
                 }
 
                 let hourDelta = '—', hourClass = '';
                 if (row.delta !== null) {
-                    if (row.delta > 0) { hourDelta = `+${row.delta}`; hourClass = 'up'; }
-                    else if (row.delta < 0) { hourDelta = `${row.delta}`; hourClass = 'down'; }
+                    if (row.delta > 0) { hourDelta = `+${row.delta}`; hourClass = 'up-hour'; }
+                    else if (row.delta < 0) { hourDelta = `${row.delta}`; hourClass = 'down-hour'; }
                     else { hourDelta = '0'; }
                 }
 
@@ -427,8 +435,8 @@
                     const startRow = todayStart.rows.find(r => r.id === row.id);
                     if (startRow) {
                         const diff = row.count - startRow.count;
-                        if (diff > 0) { dayDelta = `+${diff}`; dayClass = 'up'; }
-                        else if (diff < 0) { dayDelta = `${diff}`; dayClass = 'down'; }
+                        if (diff > 0) { dayDelta = `+${diff}`; dayClass = 'up-day'; }
+                        else if (diff < 0) { dayDelta = `${diff}`; dayClass = 'down-day'; }
                         else { dayDelta = '0'; }
                     }
                 }
