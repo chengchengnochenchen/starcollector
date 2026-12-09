@@ -57,34 +57,31 @@
         .merged-cell, .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
         .merged-cell .sub-item { font-size: 13px; color: #555; }
         
-        /* 明星名字：暖橙色、加粗 */
+        /* 修改为柔和的焦糖橘色，降低饱和度 */
         .star-name { 
             font-weight: bold; 
             font-size: 14px; 
-            color: #ff8c00; /* 暖橙色 DarkOrange */
+            color: #d85c27; /* 焦糖橘 */
             display: flex;
             align-items: center;
             gap: 6px;
         }
-        /* 名字前的细竖线 */
+        /* 分隔线改为柔和的浅灰粉色 */
         .star-name::before {
             content: "";
             display: inline-block;
             width: 1px;
             height: 12px;
-            background-color: #ffd1dc; /* 浅粉色分隔线 */
+            background-color: #e0d0d5;
         }
         
         .brand-name { font-weight: 600; font-size: 15px; color: #222; letter-spacing: 0.5px; }
         
-        /* 品牌/明星列左对齐 */
         .col-brand-star { text-align: left; padding-left: 20px; }
         .col-brand-star .merged-cell { justify-content: flex-start; }
 
-        /* 穆祉丞整行高亮 */
         tr.muzhicheng-row { background-color: var(--highlight-bg); box-shadow: inset 0 0 10px rgba(255, 107, 129, 0.1); }
         tr.muzhicheng-row td { font-weight: bold; color: #d6336c; }
-        /* 穆祉丞名字在高亮行内变成深红 */
         tr.muzhicheng-row .star-name { color: #b01e42; font-weight: bold; }
         tr.muzhicheng-row .star-name::before { background-color: #ff9a9e; }
         
@@ -95,9 +92,10 @@
         .delta-group { font-size: 15px; font-weight: bold; }
         .delta-divider { color: #ffd1dc; margin: 0 4px; font-weight: normal; font-size: 14px; }
 
+        /* 最近5次增量小表格 */
         .recent-delta-box {
             margin: 0 auto 20px auto;
-            max-width: 800px;
+            max-width: 400px;
             padding: 15px 20px;
             background: #fffafb;
             border: 1px dashed var(--primary);
@@ -117,6 +115,7 @@
             border: 1px solid #ffd1dc;
         }
         .recent-delta-table th { background-color: #ffe3e9; color: #d6336c; }
+        .recent-delta-table tr:hover { background-color: #fffafb; }
 
         .chart-control { display: flex; justify-content: center; align-items: center; margin-top: 20px; gap: 10px; }
         select { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; font-size: 14px; outline: none; color: #333; background: white; }
@@ -126,7 +125,7 @@
             .merged-cell, .delta-group { flex-direction: column; gap: 2px; }
             th, td { padding: 10px 4px; font-size: 13px; }
             .star-name::before { display: none; }
-            .star-name { font-size: 12px; color: #ff8c00; }
+            .star-name { font-size: 12px; color: #d85c27; }
             .delta-divider { display: none; } 
             .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
             .recent-delta-box { padding: 10px; }
@@ -146,15 +145,17 @@
         <div class="update-time" id="lastUpdateTime">数据加载中...</div>
 
         <div class="recent-delta-box">
-            <div class="recent-delta-title">穆祉丞 · 最近5次更新增幅</div>
+            <div class="recent-delta-title">穆祉丞 · 最近5次更新</div>
             <table class="recent-delta-table" id="recentDeltaTable">
                 <thead>
                     <tr>
-                        <th>时间</th><th>增幅</th><th>时间</th><th>增幅</th><th>时间</th><th>增幅</th><th>时间</th><th>增幅</th><th>时间</th><th>增幅</th>
+                        <th>时间</th>
+                        <th>心动总数</th>
+                        <th>本轮增幅</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td colspan="10">暂无数据</td></tr>
+                    <tr><td colspan="3">暂无数据</td></tr>
                 </tbody>
             </table>
         </div>
@@ -283,30 +284,42 @@
             for (let i = allData.length - 1; i >= 0; i--) {
                 const snap = allData[i];
                 const row = snap.rows.find(r => r.star.includes('穆祉丞'));
-                if (row && row.delta !== null) {
-                    recentRecords.push({ time: snap.time.split(' ')[1].substring(0, 5), delta: row.delta });
+                if (row) {
+                    recentRecords.push({ 
+                        time: snap.time.split(' ')[1].substring(0, 5), 
+                        count: row.count,
+                        delta: row.delta 
+                    });
                 }
                 if (recentRecords.length === 5) break;
             }
+
             if (recentRecords.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="10" style="color:#999;">暂无穆祉丞的增幅记录</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="3" style="color:#999;">暂无穆祉丞的记录</td></tr>';
                 return;
             }
-            const tr = document.createElement('tr');
-            let html = '';
+
             const displayData = recentRecords.reverse();
             for (let i = 0; i < 5; i++) {
+                const tr = document.createElement('tr');
                 if (i < displayData.length) {
                     const rec = displayData[i];
-                    const sign = rec.delta > 0 ? '+' : '';
-                    const color = rec.delta > 0 ? 'up' : (rec.delta < 0 ? 'down' : '');
-                    html += `<td>${rec.time}</td><td class="${color}">${sign}${rec.delta}</td>`;
+                    let deltaStr = '—';
+                    let colorClass = '';
+                    if (rec.delta !== null) {
+                        deltaStr = rec.delta > 0 ? `+${rec.delta}` : rec.delta;
+                        colorClass = rec.delta > 0 ? 'up' : (rec.delta < 0 ? 'down' : '');
+                    }
+                    tr.innerHTML = `
+                        <td>${rec.time}</td>
+                        <td>${rec.count.toLocaleString()}</td>
+                        <td class="${colorClass}">${deltaStr}</td>
+                    `;
                 } else {
-                    html += `<td>-</td><td>-</td>`;
+                    tr.innerHTML = `<td>-</td><td>-</td><td>-</td>`;
                 }
+                tbody.appendChild(tr);
             }
-            tr.innerHTML = html;
-            tbody.appendChild(tr);
         }
 
         function initDateSelect() {
