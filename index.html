@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>星品观察台 - 穆祉丞专属看板</title>
+    <title>星品观察台 - 全员增幅对比</title>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <style>
         :root {
@@ -11,6 +11,7 @@
             --secondary: #ff9a9e;
             --bg: #fff0f5;
             --text: #333;
+            --highlight-bg: #fff0f5;
         }
         body {
             font-family: 'Microsoft YaHei', sans-serif;
@@ -67,14 +68,14 @@
             font-size: 14px;
         }
         
-        /* 核心改动：默认电脑端一行显示 */
-        .merged-cell {
+        /* 通用合并单元格样式：默认一行 */
+        .merged-cell, .delta-group {
             display: flex;
-            flex-direction: row; /* 横向排列 */
+            flex-direction: row; 
             align-items: center;
             justify-content: center;
-            gap: 6px; /* 元素间距 */
-            flex-wrap: wrap; /* 太挤时允许换行 */
+            gap: 8px; 
+            flex-wrap: wrap; 
         }
         .merged-cell .sub-item {
             font-size: 13px;
@@ -89,39 +90,69 @@
             font-weight: bold;
         }
         
+        /* 高亮穆祉丞的行 */
+        tr.muzhicheng-row {
+            background-color: var(--highlight-bg);
+            box-shadow: inset 0 0 10px rgba(255, 107, 129, 0.2);
+        }
+        tr.muzhicheng-row td {
+            font-weight: bold;
+            color: #d6336c;
+        }
+
         tr:hover {
             background-color: #fff5f7;
         }
         .up { color: #ff4757; font-weight: bold; }
         .down { color: #2ed573; font-weight: bold; }
-        .delta-group { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-        .delta-label { font-size: 12px; color: #888; margin-right: 5px; }
+        
+        .delta-group { font-size: 14px; }
+        .delta-label { font-size: 12px; color: #888; margin-right: 4px; }
+        .delta-divider { color: #ffd1dc; margin: 0 4px; }
 
-        /* 核心改动：手机端（屏幕宽度小于768px时）自动变成两行排版 */
+        /* 图表控制区 */
+        .chart-control {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-top: 30px;
+            gap: 10px;
+        }
+        select {
+            padding: 8px 12px;
+            border: 1px solid var(--secondary);
+            border-radius: 6px;
+            font-size: 14px;
+            outline: none;
+            color: #333;
+            background: white;
+        }
+
         @media (max-width: 768px) {
             .container { padding: 15px; }
-            .merged-cell {
-                flex-direction: column; /* 竖向排列 */
+            .merged-cell, .delta-group {
+                flex-direction: column; 
                 gap: 4px;
             }
             th, td { padding: 8px 4px; font-size: 13px; }
             .star-name { font-size: 14px; }
+            .delta-divider { display: none; } 
         }
         
         #chart {
             width: 100%;
-            height: 400px;
-            margin-top: 20px;
+            height: 450px;
+            margin-top: 10px;
         }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>星品观察台</h1>
-        <div class="subtitle">实时数据看板</div>
+        <div class="subtitle">实时数据与增幅对比看板</div>
         
         <div class="filter-box">
-            查找明星或品牌：<input type="text" id="searchInput" placeholder="输入明星名字" value="穆祉丞">
+            搜索品牌或明星：<input type="text" id="searchInput" placeholder="如：吴磊" value="">
             <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer;">查询</button>
         </div>
 
@@ -132,12 +163,16 @@
                     <th>周期 / 官宣日期</th>
                     <th>品牌 / 明星</th>
                     <th>心动数</th>
-                    <th>增幅 (小时 / 本日)</th>
+                    <th>增幅 (时 / 日)</th>
                 </tr>
             </thead>
             <tbody></tbody>
         </table>
 
+        <div class="chart-control">
+            <label>选择图表日期：</label>
+            <select id="dateSelect" onchange="drawChart()"></select>
+        </div>
         <div id="chart"></div>
     </div>
 
@@ -155,18 +190,39 @@
                 const files = await res.json();
                 
                 const jsonFiles = files.filter(f => f.name.endsWith('.json') && f.name.startsWith('snapshot_')).sort((a, b) => a.name.localeCompare(b.name));
-                const recentFiles = jsonFiles.slice(-30); // 读最近30个快照
+                // 最多读最近 100 个文件
+                const recentFiles = jsonFiles.slice(-100); 
                 
                 for (let f of recentFiles) {
                     const rawRes = await fetch(f.download_url);
                     const data = await rawRes.json();
                     allSnapshots.push(data);
                 }
+                
+                initDateSelect();
                 updateView();
             } catch (e) {
                 console.error("加载数据失败", e);
                 document.querySelector('#dataTable tbody').innerHTML = '<tr><td colspan="5" style="color:red;">数据加载失败或接口受限，请刷新重试。</td></tr>';
             }
+        }
+
+        // 初始化日期下拉框
+        function initDateSelect() {
+            const select = document.getElementById('dateSelect');
+            const dates = new Set();
+            allSnapshots.forEach(s => {
+                if(s.observed_at) dates.add(s.observed_at.split(' ')[0]);
+            });
+            
+            const sortedDates = Array.from(dates).sort().reverse(); // 最新的在前面
+            select.innerHTML = '';
+            sortedDates.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d;
+                opt.textContent = d;
+                select.appendChild(opt);
+            });
         }
 
         function updateView() {
@@ -183,7 +239,11 @@
             tbody.innerHTML = '';
             
             currentData.rows.forEach(row => {
+                // 如果输入了搜索词，则进行过滤
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
+
+                // 判断是否为穆祉丞
+                const isTarget = row.star.includes('穆祉丞');
 
                 // 排名变化
                 let rankChange = '—';
@@ -224,8 +284,10 @@
                     }
                 }
 
-                // 渲染表格：利用 flex 布局，用 CSS 控制自动横竖切换
                 const tr = document.createElement('tr');
+                // 给穆祉丞加高亮类名
+                if (isTarget) tr.className = 'muzhicheng-row';
+
                 tr.innerHTML = `
                     <td>
                         <div class="merged-cell">
@@ -251,6 +313,7 @@
                     <td>
                         <div class="delta-group">
                             <div><span class="delta-label">时</span><span class="${hourClass}">${hourDelta}</span></div>
+                            <span class="delta-divider">|</span>
                             <div><span class="delta-label">日</span><span class="${dayClass}">${dayDelta}</span></div>
                         </div>
                     </td>
@@ -258,84 +321,141 @@
                 tbody.appendChild(tr);
             });
 
-            drawMuzhichengChart();
+            drawChart();
         }
 
-        function drawMuzhichengChart() {
-            let chartData = [];
-            let targetBrand = "穆祉丞";
-            let hasData = false;
+        // 绘制全员对比图表
+        function drawChart() {
+            const selectedDate = document.getElementById('dateSelect').value;
+            if (!selectedDate) return;
+
+            // 筛选当天的所有快照
+            const daySnapshots = allSnapshots.filter(s => s.observed_at.startsWith(selectedDate));
             
-            for (let i = 1; i < allSnapshots.length; i++) {
-                const curr = allSnapshots[i];
-                const prev = allSnapshots[i-1];
-                
-                if (curr.period !== prev.period) continue;
-
-                const cRow = curr.rows.find(r => r.star.includes('穆祉丞'));
-                const pRow = prev.rows.find(r => r.star.includes('穆祉丞'));
-                
-                if (cRow && pRow) {
-                    hasData = true;
-                    targetBrand = cRow.brand;
-                    const timeStr = curr.observed_at.split(' ')[1].substring(0, 5);
-                    chartData.push({
-                        time: timeStr,
-                        delta: cRow.count - pRow.count
-                    });
-                }
-            }
-
-            // 如果没抓到穆祉丞，给个提示图表，避免空白
-            if (!hasData) {
-                const option = {
-                    title: { 
-                        text: "暂无 穆祉丞 的历史涨幅数据", 
-                        left: 'center', 
-                        top: 'center',
-                        textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } 
-                    }
-                };
-                myChart.setOption(option, true);
+            // 如果没有两轮以上的快照，无法计算增幅
+            if (daySnapshots.length < 2) {
+                myChart.setOption({
+                    title: { text: "当日暂无足够数据计算增幅 (至少需要两次采集)", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } }
+                }, true);
                 return;
             }
 
+            // 收集时间轴（X轴）
+            const timeX = [];
+            for (let i = 1; i < daySnapshots.length; i++) {
+                timeX.push(daySnapshots[i].observed_at.split(' ')[1].substring(0, 5));
+            }
+
+            // 收集所有明星的增幅数据
+            const seriesMap = {}; // key: star name, value: array of deltas
+
+            for (let i = 1; i < daySnapshots.length; i++) {
+                const curr = daySnapshots[i];
+                const prev = daySnapshots[i-1];
+                
+                // 必须同周期才能比
+                if (curr.period !== prev.period) {
+                    // 如果周期切换，舍弃之前的对比
+                    timeX.splice(i-1, 1);
+                    continue; 
+                }
+
+                curr.rows.forEach(row => {
+                    const star = row.star;
+                    const pRow = prev.rows.find(r => r.id === row.id);
+                    if (pRow) {
+                        if (!seriesMap[star]) {
+                            seriesMap[star] = new Array(timeX.length).fill(null);
+                        }
+                        seriesMap[star][i-1] = row.count - pRow.count;
+                    }
+                });
+            }
+
+            const series = [];
+            // 先画其他人的（灰色细线）
+            for (let star in seriesMap) {
+                if (star.includes('穆祉丞')) continue;
+                series.push({
+                    name: star,
+                    type: 'line',
+                    data: seriesMap[star],
+                    smooth: true,
+                    showSymbol: false, // 其他人不显示圆点，减少视觉干扰
+                    lineStyle: { color: '#ccc', width: 1.5 },
+                    itemStyle: { color: '#ccc' }
+                });
+            }
+
+            // 最后画穆祉丞（橙粉色粗线，层级在顶层 z: 10）
+            const targetStar = Object.keys(seriesMap).find(s => s.includes('穆祉丞'));
+            if (targetStar) {
+                series.push({
+                    name: targetStar,
+                    type: 'line',
+                    data: seriesMap[targetStar],
+                    smooth: true,
+                    symbol: 'circle',
+                    symbolSize: 8,
+                    z: 10, // 保证在最上层
+                    lineStyle: { color: '#ff6b81', width: 4 },
+                    itemStyle: { color: '#ff6b81' },
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: 'rgba(255, 107, 129, 0.4)' },
+                            { offset: 1, color: 'rgba(255, 154, 158, 0.05)' }
+                        ])
+                    }
+                });
+            } else {
+                // 兜底：如果今天没有穆祉丞，给个提示
+                myChart.setOption({
+                    title: { text: "今日名单中暂无 穆祉丞", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } }
+                }, true);
+            }
+
             const option = {
-                title: { 
-                    text: `${targetBrand} - 穆祉丞 每小时增幅`, 
-                    left: 'center', 
-                    textStyle: { color: '#ff6b81', fontSize: 18 } 
+                tooltip: { 
+                    trigger: 'axis',
+                    // 限制提示框只显示增幅前几名，否则上百人太多
+                    formatter: function (params) {
+                        let res = params[0].name + '<br/>';
+                        // 把穆祉丞排在最前面显示
+                        params.sort((a, b) => {
+                            if (a.seriesName.includes('穆祉丞')) return -1;
+                            if (b.seriesName.includes('穆祉丞')) return 1;
+                            return 0;
+                        });
+                        // 只显示前 10 条，防止密密麻麻
+                        for (let i = 0; i < Math.min(params.length, 10); i++) {
+                            const p = params[i];
+                            if (p.value !== null && p.value !== undefined) {
+                                let color = p.seriesName.includes('穆祉丞') ? '#ff6b81' : '#999';
+                                let weight = p.seriesName.includes('穆祉丞') ? 'bold' : 'normal';
+                                res += `<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span>
+                                        <span style="color:${color};font-weight:${weight}">${p.seriesName}</span>: ${p.value} <br/>`;
+                            }
+                        }
+                        return res;
+                    }
                 },
-                tooltip: { trigger: 'axis' },
                 grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
                 xAxis: { 
                     type: 'category', 
-                    data: chartData.map(d => d.time),
+                    data: timeX,
                     axisLine: { lineStyle: { color: '#ff9a9e' } },
                     axisLabel: { color: '#666' }
                 },
                 yAxis: { 
                     type: 'value',
+                    name: '每小时增幅',
                     splitLine: { lineStyle: { color: '#ffe3e9' } },
                     axisLabel: { color: '#666' }
                 },
-                series: [{
-                    data: chartData.map(d => d.delta),
-                    type: 'line',
-                    smooth: true,
-                    symbol: 'circle',
-                    symbolSize: 8,
-                    itemStyle: { color: '#ff6b81' },
-                    lineStyle: { width: 4, color: '#ff6b81' },
-                    areaStyle: {
-                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                            { offset: 0, color: 'rgba(255, 107, 129, 0.6)' },
-                            { offset: 1, color: 'rgba(255, 154, 158, 0.1)' }
-                        ])
-                    }
-                }]
+                series: series
             };
-            myChart.setOption(option, true); // true 表示清空旧图表重新画，避免数据残留
+            
+            myChart.setOption(option, true); 
         }
 
         document.getElementById('searchInput').addEventListener('keypress', function (e) {
