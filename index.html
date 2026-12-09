@@ -39,7 +39,6 @@
             font-size: 14px;
             margin-bottom: 20px;
         }
-        /* 最新更新时间样式 */
         .update-time {
             text-align: center;
             color: #ff6b81;
@@ -147,8 +146,15 @@
         
         #chart {
             width: 100%;
-            height: 450px;
+            height: 400px;
             margin-top: 10px;
+        }
+        #totalChart {
+            width: 100%;
+            height: 400px;
+            margin-top: 20px;
+            border-top: 1px dashed #ffd1dc;
+            padding-top: 20px;
         }
     </style>
 </head>
@@ -157,11 +163,11 @@
         <h1>星品观察台</h1>
         <div class="subtitle">实时数据与增幅对比看板</div>
         
-        <!-- 新增：最新更新时间 -->
         <div class="update-time" id="lastUpdateTime">数据加载中...</div>
 
         <div class="filter-box">
-            搜索品牌或明星：<input type="text" id="searchInput" placeholder="如：吴磊" value="">
+            <!-- 修改了 placeholder -->
+            搜索品牌或明星：<input type="text" id="searchInput" placeholder="如：穆祉丞" value="">
             <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer;">查询</button>
         </div>
 
@@ -180,14 +186,22 @@
 
         <div class="chart-control">
             <label>选择图表日期：</label>
-            <select id="dateSelect" onchange="drawChart()"></select>
+            <select id="dateSelect" onchange="drawCharts()"></select>
         </div>
+        
         <div id="chart"></div>
+        <div id="totalChart"></div>
     </div>
 
     <script>
         let allSnapshots = [];
         let myChart = echarts.init(document.getElementById('chart'));
+        let totalChart = echarts.init(document.getElementById('totalChart'));
+
+        window.addEventListener('resize', function() {
+            myChart.resize();
+            totalChart.resize();
+        });
 
         async function loadData() {
             const repo = window.location.pathname.split('/')[1];
@@ -239,7 +253,6 @@
             const currentData = allSnapshots[allSnapshots.length - 1];
             const prevData = allSnapshots.length > 1 ? allSnapshots[allSnapshots.length - 2] : null;
             
-            // 更新顶部时间显示
             document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentData.observed_at}`;
 
             const todayStr = currentData.observed_at.split(' ')[0];
@@ -251,7 +264,8 @@
             currentData.rows.forEach(row => {
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
 
-                const isTarget = row.star.includes('穆祉丞');
+                // 高亮逻辑：如果是穆祉丞，或者搜到了匹配的人，高亮
+                const isTarget = row.star.includes('穆祉丞') || (keyword && row.star.includes(keyword));
 
                 let rankChange = '-';
                 let rankClass = '';
@@ -322,71 +336,119 @@
                 tbody.appendChild(tr);
             });
 
-            drawChart();
+            drawCharts();
         }
 
-        function drawChart() {
+        function drawCharts() {
             const selectedDate = document.getElementById('dateSelect').value;
             if (!selectedDate) return;
 
+            const keyword = document.getElementById('searchInput').value.trim();
             const daySnapshots = allSnapshots.filter(s => s.observed_at.startsWith(selectedDate));
             
-            if (daySnapshots.length < 2) {
-                myChart.setOption({
-                    title: { text: "当日暂无足够数据计算增幅 (至少需要两次采集)", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } }
-                }, true);
+            if (daySnapshots.length < 1) {
+                myChart.clear();
+                totalChart.clear();
                 return;
             }
 
-            // 强制 X 轴为 0 到 23 的纯数字
             const timeX = Array.from({length: 24}, (_, i) => i.toString()); 
             
-            const seriesMap = {}; 
+            const deltaSeriesMap = {}; 
+            const totalSeriesMap = {};
 
-            for (let i = 1; i < daySnapshots.length; i++) {
+            for (let i = 0; i < daySnapshots.length; i++) {
                 const curr = daySnapshots[i];
-                const prev = daySnapshots[i-1];
-                
-                if (curr.period !== prev.period) continue; 
-
-                // 提取整点小时（如 "14:32" -> 14）
                 const hourStr = curr.observed_at.split(' ')[1].substring(0, 2);
                 const hourInt = parseInt(hourStr, 10);
 
                 curr.rows.forEach(row => {
                     const star = row.star;
-                    const pRow = prev.rows.find(r => r.id === row.id);
-                    if (pRow) {
-                        if (!seriesMap[star]) {
-                            seriesMap[star] = new Array(24).fill(null); // 初始填充 24 个 null
-                        }
-                        // 将数据精准填入对应的小时位置
-                        seriesMap[star][hourInt] = row.count - pRow.count;
+                    if (!totalSeriesMap[star]) {
+                        totalSeriesMap[star] = new Array(24).fill(null);
                     }
+                    totalSeriesMap[star][hourInt] = row.count;
                 });
+
+                if (i > 0) {
+                    const prev = daySnapshots[i-1];
+                    if (curr.period !== prev.period) continue;
+
+                    curr.rows.forEach(row => {
+                        const star = row.star;
+                        const pRow = prev.rows.find(r => r.id === row.id);
+                        if (pRow) {
+                            if (!deltaSeriesMap[star]) {
+                                deltaSeriesMap[star] = new Array(24).fill(null);
+                            }
+                            deltaSeriesMap[star][hourInt] = row.count - pRow.count;
+                        }
+                    });
+                }
             }
 
-            const series = [];
-            for (let star in seriesMap) {
-                if (star.includes('穆祉丞')) continue;
-                series.push({
-                    name: star,
-                    type: 'line',
-                    data: seriesMap[star],
-                    smooth: true,
-                    showSymbol: false, 
-                    connectNulls: true, // 允许跨过没有数据的空白小时连线
-                    lineStyle: { color: '#ccc', width: 1.5 },
-                    itemStyle: { color: '#ccc' }
-                });
+            // 判断当前要高亮谁：如果搜了别人就高亮别人，没搜就高亮穆祉丞
+            const highlightStar = keyword && keyword !== '穆祉丞' ? Object.keys(totalSeriesMap).find(s => s.includes(keyword)) : '穆祉丞';
+
+            // --- 绘制图表 1：每小时增幅 ---
+            const deltaSeries = [];
+            for (let star in deltaSeriesMap) {
+                // 如果有搜索词，且不是高亮目标，直接跳过不画，实现“只显示该明星”
+                if (keyword && star !== highlightStar) continue;
+                // 如果没搜索词，只保留穆祉丞
+                if (!keyword && !star.includes('穆祉丞')) continue;
+
+                deltaSeries.push(createLineOption(star, deltaSeriesMap[star], true));
+            }
+            // 如果没搜索词，但没找到穆祉丞，把其他人的灰线补上作为背景
+            if (!keyword) {
+                for (let star in deltaSeriesMap) {
+                    if (star.includes('穆祉丞')) continue;
+                    deltaSeries.push(createLineOption(star, deltaSeriesMap[star], false));
+                }
             }
 
-            const targetStar = Object.keys(seriesMap).find(s => s.includes('穆祉丞'));
-            if (targetStar) {
-                series.push({
-                    name: targetStar,
+            myChart.setOption({
+                title: { text: '每小时增幅趋势', left: 'center', textStyle: { fontSize: 16, color: '#666' } },
+                tooltip: { trigger: 'axis', formatter: tooltipFormatter },
+                grid: { left: '3%', right: '4%', top: '15%', bottom: '3%', containLabel: true },
+                xAxis: { type: 'category', data: timeX, boundaryGap: false, axisLine: { lineStyle: { color: '#ff9a9e' } } },
+                yAxis: { type: 'value', splitLine: { lineStyle: { color: '#ffe3e9' } } },
+                series: deltaSeries
+            }, true);
+
+            // --- 绘制图表 2：心动总数曲线 ---
+            const totalSeries = [];
+            for (let star in totalSeriesMap) {
+                if (keyword && star !== highlightStar) continue;
+                if (!keyword && !star.includes('穆祉丞')) continue;
+
+                totalSeries.push(createLineOption(star, totalSeriesMap[star], true));
+            }
+            if (!keyword) {
+                for (let star in totalSeriesMap) {
+                    if (star.includes('穆祉丞')) continue;
+                    totalSeries.push(createLineOption(star, totalSeriesMap[star], false));
+                }
+            }
+
+            totalChart.setOption({
+                title: { text: '心动总数曲线', left: 'center', textStyle: { fontSize: 16, color: '#666' } },
+                tooltip: { trigger: 'axis', formatter: tooltipFormatter },
+                grid: { left: '3%', right: '4%', top: '15%', bottom: '3%', containLabel: true },
+                xAxis: { type: 'category', data: timeX, boundaryGap: false, axisLine: { lineStyle: { color: '#ff9a9e' } } },
+                yAxis: { type: 'value', splitLine: { lineStyle: { color: '#ffe3e9' } } },
+                series: totalSeries
+            }, true);
+        }
+
+        // 抽离出生成线条配置的函数，方便复用
+        function createLineOption(starName, data, isMain) {
+            if (isMain) {
+                return {
+                    name: starName,
                     type: 'line',
-                    data: seriesMap[targetStar],
+                    data: data,
                     smooth: true,
                     symbol: 'circle',
                     symbolSize: 8,
@@ -400,49 +462,40 @@
                             { offset: 1, color: 'rgba(255, 154, 158, 0.05)' }
                         ])
                     }
-                });
+                };
+            } else {
+                return {
+                    name: starName,
+                    type: 'line',
+                    data: data,
+                    smooth: true,
+                    showSymbol: false, 
+                    connectNulls: true, 
+                    lineStyle: { color: '#e0e0e0', width: 1 },
+                    itemStyle: { color: '#e0e0e0' }
+                };
             }
+        }
 
-            const option = {
-                tooltip: { 
-                    trigger: 'axis',
-                    formatter: function (params) {
-                        let res = params[0].name + '点<br/>'; // 修改了提示框的时间单位
-                        params.sort((a, b) => {
-                            if (a.seriesName.includes('穆祉丞')) return -1;
-                            if (b.seriesName.includes('穆祉丞')) return 1;
-                            return 0;
-                        });
-                        for (let i = 0; i < Math.min(params.length, 10); i++) {
-                            const p = params[i];
-                            if (p.value !== null && p.value !== undefined) {
-                                let color = p.seriesName.includes('穆祉丞') ? '#ff6b81' : '#999';
-                                let weight = p.seriesName.includes('穆祉丞') ? 'bold' : 'normal';
-                                res += `<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span>
-                                        <span style="color:${color};font-weight:${weight}">${p.seriesName}</span>: ${p.value} <br/>`;
-                            }
-                        }
-                        return res;
-                    }
-                },
-                grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
-                xAxis: { 
-                    type: 'category', 
-                    data: timeX,
-                    boundaryGap: false, // 让线条撑满整个图表的左右两端
-                    axisLine: { lineStyle: { color: '#ff9a9e' } },
-                    axisLabel: { color: '#666' }
-                },
-                yAxis: { 
-                    type: 'value',
-                    name: '每小时增幅',
-                    splitLine: { lineStyle: { color: '#ffe3e9' } },
-                    axisLabel: { color: '#666' }
-                },
-                series: series
-            };
-            
-            myChart.setOption(option, true); 
+        function tooltipFormatter(params) {
+            if (!params || params.length === 0) return '';
+            let res = params[0].name + '点<br/>';
+            params.sort((a, b) => {
+                if (a.seriesName === params[0].seriesName) return -1;
+                return 0;
+            });
+            for (let i = 0; i < Math.min(params.length, 10); i++) {
+                const p = params[i];
+                if (p.value !== null && p.value !== undefined) {
+                    // 动态区分颜色
+                    let isMain = p.seriesName.includes('穆祉丞') || (document.getElementById('searchInput').value.trim() && p.seriesName.includes(document.getElementById('searchInput').value.trim()));
+                    let color = isMain ? '#ff6b81' : '#999';
+                    let weight = isMain ? 'bold' : 'normal';
+                    res += `<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span>
+                            <span style="color:${color};font-weight:${weight}">${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`;
+                }
+            }
+            return res;
         }
 
         document.getElementById('searchInput').addEventListener('keypress', function (e) {
