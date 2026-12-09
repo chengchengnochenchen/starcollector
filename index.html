@@ -91,6 +91,11 @@
         
         tr:hover { background-color: #fff5f7; }
         
+        /* 排名变化：上升绿色，下降红色 */
+        .rank-up { color: #2ed573; font-weight: bold; }
+        .rank-down { color: #ff4757; font-weight: bold; }
+
+        /* 时 / 日 增幅 */
         .up-hour { color: #ff8c00; font-weight: bold; }
         .down-hour { color: #ff8c00; opacity: 0.7; font-weight: bold; }
         .up-day { color: #ff6b81; font-weight: bold; }
@@ -263,7 +268,6 @@
             totalChart.resize();
         });
 
-        // 【终极绝杀】：放弃所有 CDN，直接请求 GitHub 官方 API 获取纯文本，保证 100% 没缓存
         async function fetchRawCSV(repo, owner) {
             const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;
             
@@ -328,7 +332,6 @@
                     });
                 });
 
-                // 修复 iOS Safari 无法识别 "YYYY-MM-DD HH:MM:SS" 的 Bug
                 allData = Object.values(snapshotsMap).sort((a, b) => {
                     return new Date(a.time.replace(' ', 'T')) - new Date(b.time.replace(' ', 'T'));
                 });
@@ -415,13 +418,14 @@
                 if (keyword && !row.brand.includes(keyword) && !row.star.includes(keyword)) return;
                 const isTarget = row.star.includes('穆祉丞') || (keyword && row.star.includes(keyword));
 
+                // 排名变化：上升绿色，下降红色
                 let rankChange = '-', rankClass = '';
                 if (prevSnapshot) {
                     const prevRow = prevSnapshot.rows.find(r => r.id === row.id);
                     if (prevRow) {
                         const diff = prevRow.rank - row.rank;
-                        if (diff > 0) { rankChange = `↑${diff}`; rankClass = 'up-hour'; }
-                        else if (diff < 0) { rankChange = `↓${Math.abs(diff)}`; rankClass = 'down-hour'; }
+                        if (diff > 0) { rankChange = `↑${diff}`; rankClass = 'rank-up'; }
+                        else if (diff < 0) { rankChange = `↓${Math.abs(diff)}`; rankClass = 'rank-down'; }
                     }
                 }
 
