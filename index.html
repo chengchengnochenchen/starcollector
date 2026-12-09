@@ -48,8 +48,8 @@
         .subtitle { text-align: center; color: #888; font-size: 14px; margin-bottom: 20px; }
         .update-time { text-align: center; color: #ff6b81; font-size: 13px; font-weight: bold; margin-bottom: 15px; }
         
-        .filter-box { text-align: center; margin-bottom: 20px; }
-        input[type="text"] { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 200px; }
+        .filter-box { text-align: center; margin-bottom: 20px; display: flex; justify-content: center; gap: 8px;}
+        input[type="text"] { padding: 8px 12px; border: 1px solid var(--secondary); border-radius: 6px; outline: none; font-size: 16px; width: 220px; }
         
         table { width: 100%; border-collapse: collapse; margin-bottom: 30px; text-align: center; background: white; }
         th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; text-align: center !important; padding: 12px 8px; border: 1px solid #ffd1dc; }
@@ -86,10 +86,10 @@
         
         tr:hover { background-color: #fff5f7; }
         
-        .up-hour { color: #ff4757; font-weight: bold; }
-        .down-hour { color: #2ed573; font-weight: bold; }
-        .up-day { color: #20b2aa; font-weight: bold; }
-        .down-day { color: #2ed573; font-weight: bold; }
+        .up-hour { color: #ff8c00; font-weight: bold; }
+        .down-hour { color: #ff8c00; opacity: 0.7; font-weight: bold; }
+        .up-day { color: #d6336c; font-weight: bold; }
+        .down-day { color: #d6336c; opacity: 0.7; font-weight: bold; }
         
         .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: bold; }
         .delta-divider { color: #ffd1dc; margin: 0 2px; font-weight: normal; font-size: 13px; }
@@ -132,36 +132,33 @@
         @media (max-width: 768px) {
             .container { padding: 10px; }
             
-            /* 表头优化：不换行，字号缩小 */
-            th { font-size: 12px !important; padding: 10px 2px; white-space: nowrap; }
-            td { padding: 10px 2px; }
+            /* 表头字号缩到11px，紧凑无折行 */
+            th { font-size: 11px !important; padding: 8px 2px; white-space: nowrap; font-weight: bold; }
+            td { padding: 8px 2px; }
             
-            /* 品牌明星纵向排列，节省横向空间 */
             .col-brand-star { padding-left: 4px; padding-right: 4px; }
             .col-brand-star .merged-cell { 
                 flex-direction: column; 
                 align-items: center; 
-                gap: 4px; 
+                gap: 2px; 
             }
-            .brand-name { font-size: 13px; text-align: center; word-break: break-all; }
-            .star-name { font-size: 12px; display: block; }
+            
+            /* 品牌字号12px，明星字号11px */
+            .brand-name { font-size: 12px; text-align: center; word-break: break-all; line-height: 1.2; }
+            .star-name { font-size: 11px; display: block; }
             .star-name::before { display: none; }
 
-            /* 时/日 增幅简化排版 */
-            .delta-group { 
-                flex-direction: column; 
-                gap: 2px; 
-                font-size: 13px;
-            }
+            /* 排名和增幅数字强制不换行 */
+            .merged-cell span, .delta-group span, td { white-space: nowrap; }
+            
+            .delta-group { flex-direction: column; gap: 2px; font-size: 11px; }
             .delta-divider { display: none; }
             
-            /* 添加时和日的标识 */
-            .delta-group span:nth-child(1)::before { content: "时 "; color: #999; font-size: 11px; font-weight: normal; }
-            .delta-group span:nth-child(3)::before { content: "日 "; color: #999; font-size: 11px; font-weight: normal; }
+            .delta-group span:nth-child(1)::before { content: "时 "; color: #999; font-size: 10px; font-weight: normal; }
+            .delta-group span:nth-child(3)::before { content: "日 "; color: #999; font-size: 10px; font-weight: normal; }
 
-            /* 日期字号统一 */
-            .date-cell, .weekday-text { font-size: 12px; }
-            .weekday-text { margin-left: 0; display: block; } /* 星期换行显示 */
+            .date-cell, .weekday-text { font-size: 11px; }
+            .weekday-text { margin-left: 0; display: block; }
             
             .recent-delta-table th, .recent-delta-table td { font-size: 12px; padding: 6px 2px; }
             .recent-delta-box { padding: 10px; max-width: 100%; }
@@ -199,7 +196,7 @@
         </div>
 
         <div class="filter-box">
-            搜索品牌或明星：<input type="text" id="searchInput" placeholder="如：穆祉丞" value="">
+            <input type="text" id="searchInput" placeholder="如：穆祉丞或脆升升" value="">
             <button onclick="updateView()" style="padding:8px 15px; background:var(--primary); color:white; border:none; border-radius:6px; cursor:pointer; font-size: 14px;">查询</button>
         </div>
 
