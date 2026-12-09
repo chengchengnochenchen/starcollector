@@ -61,9 +61,8 @@ def main():
     if not items or len(items) >= 1000:
         raise SystemExit('Empty board or page limit reached.')
 
-    out_dir = Path('data')
-    out_dir.mkdir(exist_ok=True)
-    csv_path = out_dir / 'history_board.csv'
+    # 直接保存在根目录
+    csv_path = Path('board.csv')
     
     # 获取上一次的数据
     prev_period, prev_rows = get_previous_data_from_csv(csv_path)
@@ -110,7 +109,7 @@ def main():
             writer.writerow(['采集时间', '周期', '排名', '条目ID', '品牌', '明星', '官宣日期', '心动数', '本轮新增', '涨幅(%)'])
         writer.writerows(rows_to_write)
     
-    print(f'Appended {len(rows_to_write)} rows to history_board.csv')
+    print(f'Appended {len(rows_to_write)} rows to board.csv')
 
 if __name__ == '__main__':
     main()
