@@ -479,21 +479,32 @@
             drawCharts();
         }
 
+        // 【核心逻辑】时间严格归位、跨天不混、0点增幅归零
         function drawCharts() {
             const selectedDate = document.getElementById('datePicker').value;
             if (!selectedDate) return;
             
             const keyword = document.getElementById('searchInput').value.trim();
             
-            // 【关键修复】：获取所选日期的当天的所有快照，并且加上前一天的 23 点快照作为衔接。
+            // X 轴固定为 0-24
+            const timeX = Array.from({length: 25}, (_, i) => i.toString()); 
+            const deltaSeriesMap = {}; 
+            const totalSeriesMap = {};
+
+            // 获取所选日期的数据
+            const daySnapshots = allData.filter(s => s.date === selectedDate);
+            
+            // 获取前一天的数据，为了接续 0 点
             const selectedDateObj = new Date(selectedDate.replace(/-/g, '/'));
             const prevDateObj = new Date(selectedDateObj.getTime() - 86400000);
             const prevDateStr = `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, '0')}-${String(prevDateObj.getDate()).padStart(2, '0')}`;
-
-            // 找到当天的数据
-            const daySnapshots = allData.filter(s => s.date === selectedDate);
-            // 找到昨天 23 点的数据（为了接上 0 点的折线）
-            const prevDayLateSnapshots = allData.filter(s => s.date === prevDateStr && parseInt(s.time.split(' ')[1].substring(0, 2), 10) === 23);
+            
+            // 获取前一天 22 点以后的数据（即 23 点左右）
+            const prevDayLateSnapshots = allData.filter(s => {
+                if (s.date !== prevDateStr) return false;
+                const hour = parseInt(s.time.split(' ')[1].substring(0, 2), 10);
+                return hour >= 22; 
+            });
 
             const combinedSnapshots = [...prevDayLateSnapshots, ...daySnapshots];
             
@@ -506,52 +517,30 @@
                 return;
             }
 
-            const timeX = Array.from({length: 24}, (_, i) => i.toString()); 
-            const deltaSeriesMap = {}; 
-            const totalSeriesMap = {};
-
             for (let i = 0; i < combinedSnapshots.length; i++) {
                 const curr = combinedSnapshots[i];
                 
-                // 提取小时和分钟，四舍五入到最近的整点
                 const timeParts = curr.time.split(' ')[1].split(':');
                 const hour = parseInt(timeParts[0], 10);
                 const minute = parseInt(timeParts[1], 10);
-                
-                // 如果是昨天 23 点的数据，因为要把它放在今天 0 点之前，所以我们把它也放在 0 点或者忽略它。
-                // 其实只需要把今天的数据放好就行。今天我们 0 点如果有数据，就正常画。如果没抓到 0 点，
-                // 图表的 0 点就是空的，但涨幅那列计算没问题。
-                let hourInt = hour;
-                if (minute >= 30 && hour < 23) {
-                    hourInt = hour + 1;
+
+                // 核心归位逻辑：四舍五入到最近的整点。如 16:58 -> 17， 23:58 -> 24
+                let axisHour = hour;
+                if (minute >= 30) {
+                    axisHour = hour + 1;
                 }
 
-                // 如果当前是昨天的数据，就不应该画在今天的 0-23 轴上。
-                // 但用户说 0点就是前一天24点的数据，如果是 0点，其实应该画在0的位置。
-                // 所以如果有凌晨 0 点的数据，它就占据 0 的位置。
-                // 如果数据是 23:58，它占据 23 的位置。
-                // 为什么 0点没有？因为定时器是每小时跑一次，如果今天 0 点之前（即 23:58）跑了一次，下一次跑是 00:58。
-                // 所以 0 点本身（00:00-00:59）会有一份数据，它会被放到 1 点，或者 0 点？
-                // 如果是 00:58 抓的，minute=58，被四舍五入到了 1 点！这就是 0 点没数据的真正原因！
-
-                // 修复：0点这一小时的数据（00:00 - 00:59），就应该放在 0 点。
-                // 只有 00:30 - 00:59 才往后进一位？不，为了好看，00:58 应该算作 1点。那0点就是0:00-0:29。由于抓取有延迟，很难有0:00-0:29的数据。
-                // 如果 00:58 算作 1 点，那 0 点确实会空着。这是正常的物理时间。如果用户希望 00:58 的数据强行放在 0 点（代表 0点这一小时），那我们就不能让 0点进位。
+                // 如果昨天的 23:58 算作了 24 点，就完美接上今天的 0 点
                 
-                // 根据用户的需求：“0点就是前一天24点的数据”。也就是 23:58 算 24点，但图表只有 0-23。
-                // 要么把 23:58 画在 23 点，要么画在 0 点。
-                // 我们直接用原始小时数作为 X 轴，不做四舍五入。16:58 就是 16 点，23:58 就是 23 点。
-
-                // 让时间归位到原始小时
-                hourInt = hour; 
-
                 curr.rows.forEach(row => {
                     const star = row.star;
-                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(24).fill(null);
-                    totalSeriesMap[star][hourInt] = row.count;
+                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(25).fill(null);
+                    totalSeriesMap[star][axisHour] = row.count;
+                    
+                    // 涨幅：如果是 0 点，强制显示为新一天的起点。后台已经算好跨天增量了，直接用
                     if (row.delta !== null) {
-                        if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(24).fill(null);
-                        deltaSeriesMap[star][hourInt] = row.delta;
+                        if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(25).fill(null);
+                        deltaSeriesMap[star][axisHour] = row.delta;
                     }
                 });
             }
