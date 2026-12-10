@@ -400,12 +400,14 @@ function drawCharts(){
     for(let star in hourlyTotalMap)totalSeriesMapArr[star]=Array.from({length:25},(_,i)=>hourlyTotalMap[star][i]!==undefined?hourlyTotalMap[star][i]:null);
     for(let star in hourlyDeltaMap)deltaSeriesMapArr[star]=Array.from({length:25},(_,i)=>hourlyDeltaMap[star][i]!==undefined?hourlyDeltaMap[star][i]:null);
     
-    const highlightStar=keyword&&keyword!=='穆祉丞'?Object.keys(totalSeriesMapArr).find(s=>s.includes(keyword)):'穆祉丞';
+    let highlightStar = null;
+    if (keyword && keyword !== '穆祉丞') {
+        highlightStar = Object.keys(totalSeriesMapArr).find(s => s.includes(keyword));
+    } else {
+        highlightStar = Object.keys(totalSeriesMapArr).find(s => s.includes('穆祉丞'));
+    }
 
-    // ================= 核心修改：只保留排名前 10 的线条 =================
-    // 1. 算出每个人全天的最大值或者当前最新值用来排序
     const topStars = Object.keys(totalSeriesMapArr).map(star => {
-        // 找最后一个有数据的时间点作为排名依据
         let latestVal = 0;
         for (let i = 24; i >= 0; i--) {
             if (totalSeriesMapArr[star][i] !== null && totalSeriesMapArr[star][i] !== undefined) {
@@ -414,21 +416,17 @@ function drawCharts(){
             }
         }
         return { star, val: latestVal };
-    }).sort((a, b) => b.val - a.val).slice(0, 10).map(item => item.star); // 降序后截取前 10 名
+    }).sort((a, b) => b.val - a.val).slice(0, 10).map(item => item.star);
 
-    // 如果当前有搜索的明星，且不在前 10 名内，强制加进去（变相 11 条线）
     if (highlightStar && !topStars.includes(highlightStar)) {
         topStars.push(highlightStar);
     }
-    // ======================================================================
 
     const deltaSeries=[];
     const totalSeries=[];
     
-    // 只遍历被挑出来的这 10 个人
     topStars.forEach(star => {
         const isMain = (star === highlightStar);
-        
         if (deltaSeriesMapArr[star]) {
             deltaSeries.push(createLineOption(star, deltaSeriesMapArr[star], isMain));
         }
@@ -437,24 +435,22 @@ function drawCharts(){
         }
     });
     
-    // 加上缩放条，因为线条虽然少了，但 X 轴 0-24 有时候跨度还是大
+    // 移除了 dataZoom，恢复了默认的 padding 间距
     myChart.setOption({
-        title:{text:'每小时增幅趋势 (前10名)',left:'center',textStyle:{fontSize:16,color:'#666'}},
+        title:{text:'每小时增幅趋势',left:'center',textStyle:{fontSize:16,color:'#666'}},
         tooltip:{trigger:'axis',formatter: function(params) { return tooltipFormatter(params, 'delta'); }},
-        grid:{left:'3%',right:'4%',top:'15%',bottom:'15%',containLabel:true},
+        grid:{left:'3%',right:'4%',top:'15%',bottom:'3%',containLabel:true},
         xAxis:{type:'category',data:timeX,boundaryGap:false,axisLine:{lineStyle:{color:'#ff9a9e'}}},
         yAxis:{type:'value',splitLine:{lineStyle:{color:'#ffe3e9'}}},
-        dataZoom: [{ type: 'inside' }, { type: 'slider', height: 20, bottom: 0 }], // 加了滚动条防挤
         series:deltaSeries
     },true);
     
     totalChart.setOption({
-        title:{text:'心动总数曲线 (前10名)',left:'center',textStyle:{fontSize:16,color:'#666'}},
+        title:{text:'心动总数曲线',left:'center',textStyle:{fontSize:16,color:'#666'}},
         tooltip:{trigger:'axis',formatter: function(params) { return tooltipFormatter(params, 'total'); }},
-        grid:{left:'3%',right:'4%',top:'15%',bottom:'15%',containLabel:true},
+        grid:{left:'3%',right:'4%',top:'15%',bottom:'3%',containLabel:true},
         xAxis:{type:'category',data:timeX,boundaryGap:false,axisLine:{lineStyle:{color:'#ff9a9e'}}},
         yAxis:{type:'value',splitLine:{lineStyle:{color:'#ffe3e9'}}},
-        dataZoom: [{ type: 'inside' }, { type: 'slider', height: 20, bottom: 0 }],
         series:totalSeries
     },true);
 }
