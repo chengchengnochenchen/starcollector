@@ -58,7 +58,7 @@
         th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; text-align: center !important; padding: 12px 8px; border: 1px solid #ffd1dc; }
         td { border: 1px solid #ffd1dc; padding: 12px 8px; }
         
-        /* 等宽数字 */
+        /* ===== 数字等宽 & 单元格布局 ===== */
         td, .count-value, .delta-group {
             font-variant-numeric: tabular-nums;
             font-feature-settings: "tnum";
@@ -105,19 +105,20 @@
         .up-day { color: #ff6b81; font-weight: bold; }
         .down-day { color: #ff6b81; opacity: 0.7; font-weight: bold; }
         
-        /* ===== 修复：使用 Grid 布局完美对齐涨幅 ===== */
+        /* ===== 核心修复：Grid 完美对齐 ===== */
         .delta-group { 
             display: inline-grid; 
-            grid-template-columns: 70px 20px 70px; /* 左右两列定宽，中间留出分割线空间 */
+            grid-template-columns: 65px 20px 65px; /* 左右定宽，中间留 20px 放置斜杠 */
             align-items: center; 
+            justify-content: center;
             font-size: 14px; 
             font-weight: bold;
         }
         .delta-group .hour-val {
-            text-align: right;
+            text-align: right; /* 左列靠右，紧贴斜杠 */
         }
         .delta-group .day-val {
-            text-align: left;
+            text-align: left; /* 右列靠左，紧贴斜杠 */
         }
         .delta-divider { 
             color: #ffd1dc; 
@@ -423,6 +424,10 @@
             const todaySnapshots = allData.filter(s => s.date === currentSnapshot.date);
             const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
 
+            // 【核心修复】：获取昨天最后的快照作为跨天基准点
+            const yesterdaySnapshots = allData.filter(s => s.date !== currentSnapshot.date && s.time < currentSnapshot.time);
+            const lastYesterdaySnapshot = yesterdaySnapshots.length > 0 ? yesterdaySnapshots[yesterdaySnapshots.length - 1] : null;
+
             const prevSnapshot = allData.length > 1 ? allData[allData.length - 2] : null;
             
             document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentSnapshot.time}`;
@@ -447,6 +452,7 @@
                     }
                 }
 
+                // 累加本小时内的所有涨幅（时增幅）
                 let hourDelta = '—', hourClass = '';
                 let hourSum = null;
                 if (currentHourSnapshots.length > 0) {
@@ -468,15 +474,27 @@
                     else { hourDelta = '0'; }
                 }
 
-                let dayDelta = '—', dayClass = '';
-                if (todayStart) {
-                    const startRow = todayStart.rows.find(r => r.id === row.id);
-                    if (startRow) {
-                        const diff = row.count - startRow.count;
-                        if (diff > 0) { dayDelta = `+${diff}`; dayClass = 'up-day'; }
-                        else if (diff < 0) { dayDelta = `${diff}`; dayClass = 'down-day'; }
-                        else { dayDelta = '0'; }
-                    }
+                // 【修复】：日增幅计算逻辑
+                // 1. 优先找昨天最后一条作为基准点（即今日0点数据）
+                // 2. 如果昨天没有数据，则使用今天第一条作为基准点
+                let dayDelta = '0', dayClass = '';
+                let baselineRow = null;
+                
+                if (lastYesterdaySnapshot) {
+                    baselineRow = lastYesterdaySnapshot.rows.find(r => r.id === row.id);
+                } else if (todayStart && todayStart.time !== currentSnapshot.time) {
+                    baselineRow = todayStart.rows.find(r => r.id === row.id);
+                }
+
+                if (baselineRow) {
+                    const diff = row.count - baselineRow.count;
+                    if (diff > 0) { dayDelta = `+${diff}`; dayClass = 'up-day'; }
+                    else if (diff < 0) { dayDelta = `${diff}`; dayClass = 'down-day'; }
+                    else { dayDelta = '0'; dayClass = ''; }
+                } else {
+                    // 昨天没数据且今天只有一条记录（全新上榜），直接算总数
+                    dayDelta = `+${row.count}`;
+                    dayClass = 'up-day';
                 }
 
                 const weekday = getWeekday(row.announcement_date, currentSnapshot.time);
