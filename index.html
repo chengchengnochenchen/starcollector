@@ -273,7 +273,7 @@ function updateView(){
     const currTimeParts = currentSnapshot.time.split(' ')[1].split(':');
     const currHour = parseInt(currTimeParts[0], 10);
     
-    // 【核心修复】：寻找当前小时（currHour）的第一条记录作为基准
+    // 寻找当前小时（currHour）的第一条记录作为基准
     let baselineSnapshot = null;
     for(let i=0; i<todaySnapshots.length; i++){
         const snap = todaySnapshots[i];
@@ -410,16 +410,15 @@ function drawCharts(){
         const timeParts=curr.time.split(' ')[1].split(':');
         const hour=parseInt(timeParts[0],10);
         
-        // 绝对严格对应
+        // 严格对应当前小时
         let axisHour = hour;
         if (axisHour > 23) axisHour = 23; 
         
         curr.rows.forEach(row=>{
             const star=row.star;
             if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            if (hourlyTotalMap[star][axisHour] === undefined || row.count > hourlyTotalMap[star][axisHour]) {
-                hourlyTotalMap[star][axisHour]=row.count;
-            }
+            // 注意：这里不再保留最大值，而是直接覆盖，保留该小时最后一次抓取的真实记录
+            hourlyTotalMap[star][axisHour]=row.count;
         });
     }
     
