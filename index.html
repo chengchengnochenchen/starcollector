@@ -137,14 +137,23 @@ window.addEventListener('resize',generateWatermark);generateWatermark();
 let allData=[],snapshotsMap={};let myChart=echarts.init(document.getElementById('chart'));let totalChart=echarts.init(document.getElementById('totalChart'));
 window.addEventListener('resize',()=>{myChart.resize();totalChart.resize()});
 
-// 增加容错处理，防止因为空格或空字符串导致 parseInt 变成 NaN
+// 增加容错处理，防止因为空格、空字符串、逗号导致 parseInt 变成 NaN
 function safeParseInt(val) {
     if (!val) return 0;
     const parsed = parseInt(val.toString().replace(/,/g, '').trim(), 10);
     return isNaN(parsed) ? 0 : parsed;
 }
 
-async function fetchRawCSV(repo,owner){const apiUrl=`https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;const res=await fetch(apiUrl,{headers:{'Accept':'application/vnd.github.v3.raw'}});if(!res.ok)throw new Error('API请求失败');const text=await res.text();const lines=text.trim().split('\n');const header=lines[0].replace(/^\uFEFF/,'');const dataLines=lines.slice(1);if(dataLines.length===0)return[];const headersArr=header.split(',');return dataLines.map(line=>{const values=line.split(',');const obj={};headersArr.forEach((h,i)=>obj[h]=values[i]||'');return obj})}
+// 统一的日期解析，确保不同格式都能被准确解析
+function parseDateStr(str) {
+    if (!str) return null;
+    // 处理 2026-12-10 13:00:29 或 2026/12/10 13:00:29
+    const cleanStr = str.replace(/\//g, '-').replace(' ', 'T');
+    const d = new Date(cleanStr);
+    return isNaN(d.getTime()) ? null : d;
+}
+
+async function fetchRawCSV(repo,owner){const apiUrl=`https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;const res=await fetch(apiUrl,{headers:{'Accept':'application/vnd.github.v3.raw'}});if(!res.ok)throw new Error('API请求失败');const text=await res.text();const lines=text.trim().split('\n');const header=lines[0].replace(/^\uFEFF/,'');const dataLines=lines.slice(1);if(dataLines.length===0)return[];const headersArr=header.split(',');return dataLines.map(line=>{const values=line.split(',');const obj={};headersArr.forEach((h,i)=>obj[h]=(values[i]||'').trim());return obj})}
 function getWeekday(dateStr,yearStr){if(!dateStr||dateStr==='—')return'';try{const parts=dateStr.split('.');if(parts.length!==2)return'';const month=parseInt(parts[0],10);const day=parseInt(parts[1],10);const year=parseInt(yearStr.split('-')[0],10)||new Date().getFullYear();const d=new Date(year,month-1,day);const weekdays=['日','一','二','三','四','五','六'];return weekdays[d.getDay()]}catch(e){return''}}
 
 async function loadData(){
@@ -154,16 +163,15 @@ async function loadData(){
         const rawData=await fetchRawCSV(repo,owner);
         if(rawData.length===0) throw new Error("CSV 数据为空");
         
-        // 清空可能残留的数据
+        // 清空重置
         snapshotsMap = {};
         allData = [];
 
         rawData.forEach(row=>{
             const time=row['采集时间'];
             if(!time)return;
-            if(!snapshotsMap[time]) snapshotsMap[time]={time:time,date:time.split(' ')[0],period:row['周期'],rows:[]};
+            if(!snapshotsMap[time]) snapshotsMap[time]={time:time,date:time.split(' ')[0],period:row['周期'],rows:[],parsedDate:parseDateStr(time)};
             
-            // 使用 safeParseInt 防止 NaN 崩溃
             snapshotsMap[time].rows.push({
                 id:row['条目ID'] ? row['条目ID'].trim() : '',
                 rank:safeParseInt(row['排名']),
@@ -175,7 +183,8 @@ async function loadData(){
             });
         });
         
-        allData=Object.values(snapshotsMap).sort((a,b)=>new Date(a.time.replace(' ','T'))-new Date(b.time.replace(' ','T')));
+        // 按照真实的时间对象进行排序，绝对准确
+        allData=Object.values(snapshotsMap).sort((a,b)=> a.parsedDate - b.parsedDate);
         
         initDatePicker();
         renderRecentDelta();
@@ -198,7 +207,8 @@ function updateView(){
     const currentSnapshot=allData[allData.length-1];
     const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
     
-    const yesterdaySnapshots=allData.filter(s=>s.date!==currentSnapshot.date&&s.time<currentSnapshot.time);
+    // 修复跨天基准逻辑：严格使用日期字符串比较，不用 sort 索引
+    const yesterdaySnapshots=allData.filter(s=>s.date < currentSnapshot.date);
     const lastYesterdaySnapshot=yesterdaySnapshots.length>0?yesterdaySnapshots[yesterdaySnapshots.length-1]:null;
     const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
     
@@ -264,6 +274,7 @@ function updateView(){
             }
         }
         
+        // 核心修复：日增幅计算
         let dayDelta='—',dayClass='';
         if(lastYesterdaySnapshot){
             const dayBaselineRow = lastYesterdaySnapshot.rows.find(r=>r.id===row.id);
