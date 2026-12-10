@@ -137,17 +137,15 @@ window.addEventListener('resize',generateWatermark);generateWatermark();
 let allData=[],snapshotsMap={};let myChart=echarts.init(document.getElementById('chart'));let totalChart=echarts.init(document.getElementById('totalChart'));
 window.addEventListener('resize',()=>{myChart.resize();totalChart.resize()});
 
-// 容错解析数字
 function safeParseInt(val) {
     if (!val) return 0;
     const parsed = parseInt(val.toString().replace(/,/g, '').replace(/\+/g, '').trim(), 10);
     return isNaN(parsed) ? 0 : parsed;
 }
 
-// 【核心修复】：极其暴力的正则清洗日期
+// 终极日期清洗器
 function parseDateStr(str) {
     if (!str) return null;
-    // 把所有不是数字的地方统一替换为空格（剥离斜杠、横杠、冒号等）
     let s = str.replace(/[^0-9]/g, ' ').trim().replace(/\s+/g, ' ');
     let parts = s.split(' ');
     if (parts.length < 3) return null;
@@ -159,7 +157,6 @@ function parseDateStr(str) {
     let minute = (parts[4] || '0').padStart(2, '0');
     let second = (parts[5] || '0').padStart(2, '0');
 
-    // 兼容 24:00 的情况
     if (hour === '24') {
         hour = '00';
         day = String(parseInt(day, 10) + 1).padStart(2, '0');
@@ -281,6 +278,19 @@ function updateView(){
         }
     }
 
+    // 【新增需求】：计算和上一名的差值
+    const sortedRows = [...currentSnapshot.rows].sort((a,b)=>a.rank - b.rank);
+    const rankDiffMap = {};
+    for(let i=0; i<sortedRows.length; i++){
+        if(i === 0) {
+            rankDiffMap[sortedRows[i].id] = null;
+        } else {
+            const prevRow = sortedRows[i-1];
+            const currRow = sortedRows[i];
+            rankDiffMap[currRow.id] = prevRow.count - currRow.count;
+        }
+    }
+
     currentSnapshot.rows.forEach(row=>{
         if(keyword&&!row.brand.includes(keyword)&&!row.star.includes(keyword))return;
         const isTarget=row.star.includes('穆祉丞')||(keyword&&row.star.includes(keyword));
@@ -325,12 +335,22 @@ function updateView(){
         const isToday=row.announcement_date===todayMMDD;
         const dateCellClass=isToday?'date-cell today-date':'date-cell';
         const trClass=isTarget?'class="muzhicheng-row"':'';
+
+        // 渲染差值
+        const diffVal = rankDiffMap[row.id];
+        let diffDisplay = '';
+        if (diffVal !== null && diffVal !== undefined) {
+            diffDisplay = `<div style="font-size:11px;color:#999;font-weight:normal;margin-top:2px;">(距上名差 ${diffVal.toLocaleString()})</div>`;
+        }
         
         tbodyHtml+=`<tr ${trClass}>
             <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
             <td><span class="${dateCellClass}">${dateDisplay}</span></td>
             <td class="col-brand-star"><div class="merged-cell"><span class="brand-name">${row.brand}</span><span class="star-name">${row.star}</span></div></td>
-            <td><span class="count-value">${row.count.toLocaleString()}</span></td>
+            <td>
+                <span class="count-value">${row.count.toLocaleString()}</span>
+                ${diffDisplay}
+            </td>
             <td><div class="delta-group"><span class="hour-val ${hourClass}">${hourDelta}</span><span class="delta-divider">/</span><span class="day-val ${dayClass}">${dayDelta}</span></div></td>
         </tr>`;
     });
@@ -357,13 +377,16 @@ function drawCharts(){
         const hour=parseInt(timeParts[0],10);
         const minute=parseInt(timeParts[1],10);
         
+        // 【核心修复】：确保 23 点和 24 点（0点）的数据准确落在对应的点上
         let axisHour = hour;
+        
+        // 修复整点归类（比如 24:00 算作 24 点，不再往前推）
         if (minute === 0) {
-            axisHour = hour - 1;
-            if (axisHour < 0) axisHour = 0;
+            axisHour = hour; 
         }
-        // 修正 24 点
-        if (axisHour === 24) axisHour = 23;
+        
+        // 防御超出 24 的点
+        if (axisHour > 24) axisHour = 24;
         
         curr.rows.forEach(row=>{
             const star=row.star;
@@ -374,20 +397,18 @@ function drawCharts(){
         });
     }
     
-    // 【核心修复】：完美处理增量，绝不把绝对总数当成突然断崖的增幅
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         for(let h=0; h<=24; h++){
             if (hourlyTotalMap[star][h] !== undefined) {
                 if (h === 0) {
-                    hourlyDeltaMap[star][h] = null; // 0点没有前置，不画点
+                    hourlyDeltaMap[star][h] = null;
                 } else {
                     let prevCount = hourlyTotalMap[star][h-1];
                     if (prevCount !== undefined) {
                         let diff = hourlyTotalMap[star][h] - prevCount;
                         hourlyDeltaMap[star][h] = diff >= 0 ? diff : 0;
                     } else {
-                        // 如果上一小时没数据（比如刚建库的第一天中间才开始抓），不要画绝对值，直接断开
                         hourlyDeltaMap[star][h] = null; 
                     }
                 }
@@ -453,7 +474,6 @@ function drawCharts(){
     },true);
 }
 
-// 【核心修改】：将 smooth 设为 false，让折线变得有棱有角
 function createLineOption(starName,data,isMain){
     return isMain?{name:starName,type:'line',data:data,smooth:false,symbol:'circle',symbolSize:6,z:10,connectNulls:false,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:false,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:false,lineStyle:{color:'#e0e0e0',width:1}}
 }
