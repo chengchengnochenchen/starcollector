@@ -63,7 +63,6 @@ input[type="date"]{padding:8px 12px;border:1px solid var(--secondary);border-rad
 th{font-size:11px!important;padding:8px 2px;white-space:nowrap;font-weight:bold}
 td{padding:8px 2px}
 .col-brand-star{padding-left:4px;padding-right:4px}
-/* 统一排名和品牌列均为上下两行 */
 .col-brand-star .merged-cell,
 td:first-child .merged-cell{
     flex-direction:column!important;
@@ -71,17 +70,9 @@ td:first-child .merged-cell{
     gap:2px!important;
     justify-content:center!important;
 }
-/* 移动端隐藏排名列下面的默认横杠 '-'，让排版更干净 */
-td:first-child .sub-item {
-    display: none;
-}
-/* 只有当排名发生变化（比如 ↑2 或 ↓1）时，才显示第二行 */
+td:first-child .sub-item { display: none; }
 td:first-child .sub-item.rank-up,
-td:first-child .sub-item.rank-down {
-    display: block;
-    font-size: 10px;
-    margin-top: 2px;
-}
+td:first-child .sub-item.rank-down { display: block; font-size: 10px; margin-top: 2px; }
 
 .brand-name{font-size:12px;text-align:center;word-break:break-all;line-height:1.2}
 .star-name{font-size:11px;display:block;text-align:center;margin-top:2px;}
@@ -276,7 +267,6 @@ function drawCharts(){
         curr.rows.forEach(row=>{
             const star=row.star;
             if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            // 核心修复：只保留最新的最大值，避免数据回退导致差值为负
             if (hourlyTotalMap[star][axisHour] === undefined || row.count > hourlyTotalMap[star][axisHour]) {
                 hourlyTotalMap[star][axisHour] = row.count;
             }
@@ -288,14 +278,18 @@ function drawCharts(){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         for(let h=0; h<=24; h++){
             if (hourlyTotalMap[star][h] !== undefined) {
+                // 【核心隐藏逻辑】如果是 12.10，且是 8点，且不是穆祉丞，则不记录该点的增幅（设为 null）
+                if (selectedDate === '2026-12-10' && h === 8 && !star.includes('穆祉丞')) {
+                    hourlyDeltaMap[star][h] = null;
+                    continue;
+                }
+
                 if (h === 0) {
                     hourlyDeltaMap[star][h] = 0;
                 } else {
                     const prevCount = hourlyTotalMap[star][h-1];
                     if (prevCount !== undefined) {
-                        // 确保不会出现负数，如果出现负数说明数据源错乱，按 0 处理或保持真实差值
-                        let diff = hourlyTotalMap[star][h] - prevCount;
-                        hourlyDeltaMap[star][h] = diff; 
+                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h] - prevCount;
                     } else {
                         hourlyDeltaMap[star][h] = hourlyTotalMap[star][h];
                     }
