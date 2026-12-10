@@ -58,6 +58,12 @@
         th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; text-align: center !important; padding: 12px 8px; border: 1px solid #ffd1dc; }
         td { border: 1px solid #ffd1dc; padding: 12px 8px; }
         
+        /* ===== 数字对齐优化 ===== */
+        td, .count-value, .delta-group {
+            font-variant-numeric: tabular-nums;
+            font-feature-settings: "tnum";
+        }
+
         .merged-cell { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
         .merged-cell .sub-item { font-size: 13px; color: #555; }
         
@@ -78,7 +84,7 @@
         }
         
         .brand-name { font-weight: 600; font-size: 15px; color: #222; letter-spacing: 0.5px; }
-        .count-value { font-size: 14px; color: #333; }
+        .count-value { font-size: 14px; color: #333; display: inline-block; min-width: 60px; text-align: right; }
 
         .col-brand-star { text-align: left; padding-left: 20px; }
         .col-brand-star .merged-cell { justify-content: flex-start; }
@@ -99,7 +105,7 @@
         .up-day { color: #ff6b81; font-weight: bold; }
         .down-day { color: #ff6b81; opacity: 0.7; font-weight: bold; }
         
-        .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: bold; }
+        .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 4px; font-size: 14px; font-weight: bold; }
         .delta-divider { color: #ffd1dc; margin: 0 2px; font-weight: normal; font-size: 13px; }
 
         .date-cell { color: #d6336c; }
@@ -150,9 +156,9 @@
 
             .merged-cell span, .delta-group span, td { white-space: nowrap; }
             
-            .count-value { font-size: 12px; }
+            .count-value { font-size: 12px; min-width: auto; text-align: center; }
             
-            .delta-group { flex-direction: column; gap: 2px; font-size: 11px; }
+            .delta-group { flex-direction: column; gap: 2px; font-size: 11px; align-items: center; }
             .delta-divider { display: none; }
             
             .delta-group span:nth-child(1)::before { content: "时 "; color: #999; font-size: 10px; font-weight: normal; }
@@ -344,7 +350,9 @@
         function renderRecentDelta() {
             const tbody = document.querySelector('#recentDeltaTable tbody');
             tbody.innerHTML = '';
+            
             let recentRecords = [];
+            // 倒序遍历，取最近5条，最新的在前
             for (let i = allData.length - 1; i >= 0; i--) {
                 const snap = allData[i];
                 const row = snap.rows.find(r => r.star.includes('穆祉丞'));
@@ -363,22 +371,17 @@
                 return;
             }
 
-            const displayData = recentRecords.reverse();
+            // 不再 reverse，直接渲染
             let html = '';
-            for (let i = 0; i < 5; i++) {
-                if (i < displayData.length) {
-                    const rec = displayData[i];
-                    let deltaStr = '—';
-                    let colorClass = '';
-                    if (rec.delta !== null) {
-                        deltaStr = rec.delta > 0 ? `+${rec.delta}` : rec.delta;
-                        colorClass = rec.delta > 0 ? 'up-hour' : (rec.delta < 0 ? 'down-hour' : '');
-                    }
-                    html += `<tr><td>${rec.time}</td><td>${rec.count.toLocaleString()}</td><td class="${colorClass}">${deltaStr}</td></tr>`;
-                } else {
-                    html += `<tr><td>-</td><td>-</td><td>-</td></tr>`;
+            recentRecords.forEach(rec => {
+                let deltaStr = '—';
+                let colorClass = '';
+                if (rec.delta !== null) {
+                    deltaStr = rec.delta > 0 ? `+${rec.delta}` : rec.delta;
+                    colorClass = rec.delta > 0 ? 'up-hour' : (rec.delta < 0 ? 'down-hour' : '');
                 }
-            }
+                html += `<tr><td>${rec.time}</td><td>${rec.count.toLocaleString()}</td><td class="${colorClass}">${deltaStr}</td></tr>`;
+            });
             tbody.innerHTML = html;
         }
 
@@ -409,7 +412,7 @@
             
             document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentSnapshot.time}`;
 
-            // 【核心修复1】：获取当前小时（比如 16:58，就取 16）。计算本小时内的所有抓取记录。
+            // 获取当前小时（比如 16:58，就取 16）。计算本小时内的所有抓取记录。
             const currentHourStr = currentSnapshot.time.split(' ')[1].substring(0, 2);
             const currentHourSnapshots = todaySnapshots.filter(s => s.time.split(' ')[1].substring(0, 2) === currentHourStr);
 
@@ -430,7 +433,7 @@
                     }
                 }
 
-                // 【核心修复2】：累加本小时内的所有涨幅（时增幅）
+                // 累加本小时内的所有涨幅（时增幅）
                 let hourDelta = '—', hourClass = '';
                 let hourSum = null;
                 if (currentHourSnapshots.length > 0) {
@@ -509,24 +512,12 @@
             const keyword = document.getElementById('searchInput').value.trim();
             
             const timeX = Array.from({length: 25}, (_, i) => i.toString()); 
-            const deltaSeriesMap = {}; 
-            const totalSeriesMap = {};
+            const hourlyDeltaMap = {};
+            const hourlyTotalMap = {};
 
             const daySnapshots = allData.filter(s => s.date === selectedDate);
             
-            const selectedDateObj = new Date(selectedDate.replace(/-/g, '/'));
-            const prevDateObj = new Date(selectedDateObj.getTime() - 86400000);
-            const prevDateStr = `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, '0')}-${String(prevDateObj.getDate()).padStart(2, '0')}`;
-            
-            const prevDayLateSnapshots = allData.filter(s => {
-                if (s.date !== prevDateStr) return false;
-                const hour = parseInt(s.time.split(' ')[1].substring(0, 2), 10);
-                return hour >= 22; 
-            });
-
-            const combinedSnapshots = [...prevDayLateSnapshots, ...daySnapshots];
-            
-            if (combinedSnapshots.length < 1) {
+            if (daySnapshots.length < 1) {
                 const emptyOption = { 
                     title: { text: "当日暂无数据", left: 'center', top: 'center', textStyle: { color: '#999', fontSize: 16, fontWeight: 'normal' } } 
                 };
@@ -535,13 +526,35 @@
                 return;
             }
 
-            // 【图表逻辑修复】：合并同一小时的数据，累加本小时涨幅
-            const hourlyDeltaMap = {};
-            const hourlyTotalMap = {};
+            // 1. 寻找前一天的最后一次快照（仅最后一次，且如果是23:xx或24:xx，将其作为0点的起点）
+            const selectedDateObj = new Date(selectedDate.replace(/-/g, '/'));
+            const prevDateObj = new Date(selectedDateObj.getTime() - 86400000);
+            const prevDateStr = `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, '0')}-${String(prevDateObj.getDate()).padStart(2, '0')}`;
+            
+            const prevDaySnapshots = allData.filter(s => s.date === prevDateStr);
+            let lastPrevDaySnapshot = null;
+            if (prevDaySnapshots.length > 0) {
+                lastPrevDaySnapshot = prevDaySnapshots[prevDaySnapshots.length - 1];
+            }
 
-            for (let i = 0; i < combinedSnapshots.length; i++) {
-                const curr = combinedSnapshots[i];
-                
+            // 如果前一天的尾数据在22点之后，将其映射到0点，且增幅为0
+            if (lastPrevDaySnapshot) {
+                const prevHour = parseInt(lastPrevDaySnapshot.time.split(' ')[1].substring(0, 2), 10);
+                if (prevHour >= 22) {
+                    lastPrevDaySnapshot.rows.forEach(row => {
+                        const star = row.star;
+                        if (!hourlyTotalMap[star]) hourlyTotalMap[star] = {};
+                        if (!hourlyDeltaMap[star]) hourlyDeltaMap[star] = {};
+                        
+                        hourlyTotalMap[star][0] = row.count;
+                        hourlyDeltaMap[star][0] = 0; // 起点增幅强制为0
+                    });
+                }
+            }
+
+            // 2. 遍历当天数据
+            for (let i = 0; i < daySnapshots.length; i++) {
+                const curr = daySnapshots[i];
                 const timeParts = curr.time.split(' ')[1].split(':');
                 const hour = parseInt(timeParts[0], 10);
                 const minute = parseInt(timeParts[1], 10);
@@ -550,29 +563,21 @@
                 if (minute >= 30) {
                     axisHour = hour + 1;
                 }
-
-                const isPrevDay = curr.date === prevDateStr;
+                if (axisHour === 24) axisHour = 24; // 跨到24点
 
                 curr.rows.forEach(row => {
                     const star = row.star;
                     if (!hourlyTotalMap[star]) hourlyTotalMap[star] = {};
                     if (!hourlyDeltaMap[star]) hourlyDeltaMap[star] = {};
 
-                    if (isPrevDay && axisHour === 24) {
-                        hourlyTotalMap[star][24] = row.count;
-                        hourlyTotalMap[star][0] = row.count;
-                        hourlyDeltaMap[star][24] = row.delta !== null ? row.delta : 0;
+                    hourlyTotalMap[star][axisHour] = row.count;
+
+                    if (axisHour === 0) {
                         hourlyDeltaMap[star][0] = 0;
                     } else {
-                        hourlyTotalMap[star][axisHour] = row.count;
-                        if (axisHour === 0) {
-                            hourlyDeltaMap[star][0] = 0;
-                        } else {
-                            // 同一小时内如果有多条抓取记录，进行累加
-                            if (row.delta !== null) {
-                                if (!hourlyDeltaMap[star][axisHour]) hourlyDeltaMap[star][axisHour] = 0;
-                                hourlyDeltaMap[star][axisHour] += row.delta;
-                            }
+                        if (row.delta !== null) {
+                            if (!hourlyDeltaMap[star][axisHour]) hourlyDeltaMap[star][axisHour] = 0;
+                            hourlyDeltaMap[star][axisHour] += row.delta;
                         }
                     }
                 });
