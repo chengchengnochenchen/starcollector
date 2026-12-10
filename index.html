@@ -162,6 +162,9 @@ function parseDateStr(str) {
     let hour = (tParts[0] || '00').padStart(2, '0');
     let minute = (tParts[1] || '00').padStart(2, '0');
     let second = (tParts[2] || '00').padStart(2, '0');
+    
+    // 【核心修复】：如果抓取了 24:00，强行转为 00:00 保证不崩
+    if (hour === '24') hour = '00';
     timePart = `${hour}:${minute}:${second}`;
 
     let finalStr = `${datePart}T${timePart}`;
@@ -357,6 +360,9 @@ function drawCharts(){
         const minute=parseInt(timeParts[1],10);
         
         let axisHour = hour;
+        // 修正 24 点的逻辑
+        if (axisHour === 24) axisHour = 23;
+        
         if (minute === 0) {
             axisHour = hour - 1;
             if (axisHour < 0) axisHour = 0;
@@ -454,8 +460,8 @@ function drawCharts(){
     },true);
 }
 
-// 【核心修改】：将 smooth 设为 false，让折线变得有棱有角
 function createLineOption(starName,data,isMain){
+    // 折线效果（smooth: false）
     return isMain?{name:starName,type:'line',data:data,smooth:false,symbol:'circle',symbolSize:6,z:10,connectNulls:false,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:false,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:false,lineStyle:{color:'#e0e0e0',width:1}}
 }
 
