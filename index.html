@@ -56,14 +56,34 @@ tr:hover{background-color:#fff5f7}
 .recent-delta-table tr:hover{background-color:#fffafb}
 .chart-control{display:flex;justify-content:center;align-items:center;margin-top:20px;gap:10px}
 input[type="date"]{padding:8px 12px;border:1px solid var(--secondary);border-radius:6px;font-size:14px;outline:none;color:#333;background:#fff;font-family:inherit;cursor:pointer}
+
+/* ================= 移动端适配 ================= */
 @media(max-width:768px){
 .container{padding:10px}
 th{font-size:11px!important;padding:8px 2px;white-space:nowrap;font-weight:bold}
 td{padding:8px 2px}
 .col-brand-star{padding-left:4px;padding-right:4px}
-.col-brand-star .merged-cell{flex-direction:column;align-items:center;gap:2px}
+/* 统一排名和品牌列均为上下两行 */
+.col-brand-star .merged-cell,
+td:first-child .merged-cell{
+    flex-direction:column!important;
+    align-items:center!important;
+    gap:2px!important;
+    justify-content:center!important;
+}
+/* 移动端隐藏排名列下面的默认横杠 '-'，让排版更干净 */
+td:first-child .sub-item {
+    display: none;
+}
+/* 只有当排名发生变化（比如 ↑2 或 ↓1）时，才显示第二行 */
+td:first-child .sub-item.rank-up,
+td:first-child .sub-item.rank-down {
+    display: block;
+    font-size: 10px;
+}
+
 .brand-name{font-size:12px;text-align:center;word-break:break-all;line-height:1.2}
-.star-name{font-size:11px;display:block}
+.star-name{font-size:11px;display:block;text-align:center;margin-top:2px;}
 .star-name::before{display:none}
 .merged-cell span,.delta-group span,td{white-space:nowrap}
 .count-value{font-size:12px;min-width:auto;text-align:center}
@@ -77,9 +97,9 @@ td{padding:8px 2px}
 .recent-delta-box{padding:10px;max-width:100%}
 tr:hover{background-color:transparent}
 tr.muzhicheng-row:hover{background-color:var(--highlight-bg)}
-/* 移动端排名格式统一：强制在一行显示，取消换行 */
-.merged-cell{flex-direction:row!important;gap:4px!important;}
 }
+/* ============================================== */
+
 #chart,#totalChart{width:100%;height:400px;margin-top:10px;background:#fff}
 #totalChart{margin-top:20px;border-top:1px dashed #ffd1dc;padding-top:20px}
 </style>
@@ -153,7 +173,6 @@ function updateView(){
 
     // 寻找上一个小时的最后一次抓取，或者当前小时的第一次抓取（比如11:00）
     let baselineSnapshot = null;
-    // 我们从今日快照里找，如果当前是12点，找11点里的最后一次
     if (currentHour > 0) {
         // 找到今天所有在 11:xx (即 currentHour - 1) 内的快照
         const prevHourSnaps = todaySnapshots.filter(s => {
@@ -214,8 +233,10 @@ function updateView(){
         const isToday=row.announcement_date===todayMMDD;
         const dateCellClass=isToday?'date-cell today-date':'date-cell';
         const trClass=isTarget?'class="muzhicheng-row"':'';
+        
+        // 注意：这里给第一列的 span 加上了 class，方便移动端 CSS 控制显隐
         tbodyHtml+=`<tr ${trClass}>
-            <td><div class="merged-cell"><span>${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
+            <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
             <td><span class="${dateCellClass}">${dateDisplay}</span></td>
             <td class="col-brand-star"><div class="merged-cell"><span class="brand-name">${row.brand}</span><span class="star-name">${row.star}</span></div></td>
             <td><span class="count-value">${row.count.toLocaleString()}</span></td>
@@ -239,7 +260,6 @@ function drawCharts(){
     }
     
     // 图表逻辑：直接取每小时最后一个快照的总数
-    // 这样 10点的总数 = 10:45 的总数；11点的总数 = 11:45 的总数（或者 12:00 的总数）
     for(let i=0;i<daySnapshots.length;i++){
         const curr=daySnapshots[i];
         const timeParts=curr.time.split(' ')[1].split(':');
