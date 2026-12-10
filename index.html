@@ -167,14 +167,12 @@ function updateView(){
     let tbodyHtml='';
     
     // 1. 寻找上一小时的基准快照（整点或最近的抓取）
-    const currentTimeStr = currentSnapshot.time.split(' ')[1]; // "12:00:31"
+    const currentTimeStr = currentSnapshot.time.split(' ')[1];
     const currentHour = parseInt(currentTimeStr.split(':')[0], 10);
-    const currentMinute = parseInt(currentTimeStr.split(':')[1], 10);
 
-    // 寻找上一个小时的最后一次抓取，或者当前小时的第一次抓取（比如11:00）
+    // 寻找上一个小时的最后一次抓取
     let baselineSnapshot = null;
     if (currentHour > 0) {
-        // 找到今天所有在 11:xx (即 currentHour - 1) 内的快照
         const prevHourSnaps = todaySnapshots.filter(s => {
             const h = parseInt(s.time.split(' ')[1].split(':')[0], 10);
             return h === currentHour - 1;
@@ -183,7 +181,7 @@ function updateView(){
             baselineSnapshot = prevHourSnaps[prevHourSnaps.length - 1];
         }
     }
-    // 如果找不到上一个小时，说明是今天第一次抓取，就用今天的第一次
+    // 如果找不到上一个小时，说明是今天第一次抓取，就用今天的第一次作为基准
     if (!baselineSnapshot && todayStart && todayStart.time !== currentSnapshot.time) {
         baselineSnapshot = todayStart;
     }
@@ -201,7 +199,7 @@ function updateView(){
             }
         }
         
-        // 2. 计算时增幅：当前总数 - 上一个整点/小时的基准总数
+        // 2. 计算时增幅
         let hourDelta='—',hourClass='';
         if (baselineSnapshot) {
             const bRow = baselineSnapshot.rows.find(r => r.id === row.id);
@@ -216,16 +214,22 @@ function updateView(){
             hourClass = 'up-hour';
         }
         
-        let dayDelta='0',dayClass='',dayBaselineRow=null;
-        if(lastYesterdaySnapshot){dayBaselineRow=lastYesterdaySnapshot.rows.find(r=>r.id===row.id)}
-        else if(todayStart&&todayStart.time!==currentSnapshot.time){dayBaselineRow=todayStart.rows.find(r=>r.id===row.id)}
-        if(dayBaselineRow){
-            const diff=row.count-dayBaselineRow.count;
-            if(diff>0){dayDelta=`+${diff}`;dayClass='up-day'}
-            else if(diff<0){dayDelta=`${diff}`;dayClass='down-day'}
-            else{dayDelta='0';dayClass=''}
-        }else{
-            dayDelta=`+${row.count}`;dayClass='up-day'
+        // 3. 计算日增幅（修复：如果没有昨天的数据，基准直接为 0，日增幅=当前总数）
+        let dayDelta='0',dayClass='';
+        if(lastYesterdaySnapshot){
+            const dayBaselineRow = lastYesterdaySnapshot.rows.find(r=>r.id===row.id);
+            if(dayBaselineRow){
+                const diff=row.count - dayBaselineRow.count;
+                if(diff>0){dayDelta=`+${diff}`;dayClass='up-day'}
+                else if(diff<0){dayDelta=`${diff}`;dayClass='down-day'}
+                else{dayDelta='0';dayClass=''}
+            } else {
+                // 昨天有这个条目，但今天总数是 0？或者昨天没这个条目（按 0 算）
+                dayDelta=`+${row.count}`;dayClass='up-day';
+            }
+        } else {
+            // 昨天压根没数据，直接用当前总数作为日增幅
+            dayDelta=`+${row.count}`;dayClass='up-day';
         }
         
         const weekday=getWeekday(row.announcement_date,currentSnapshot.time);
@@ -234,7 +238,6 @@ function updateView(){
         const dateCellClass=isToday?'date-cell today-date':'date-cell';
         const trClass=isTarget?'class="muzhicheng-row"':'';
         
-        // 注意：这里给第一列的 span 加上了 class，方便移动端 CSS 控制显隐
         tbodyHtml+=`<tr ${trClass}>
             <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
             <td><span class="${dateCellClass}">${dateDisplay}</span></td>
