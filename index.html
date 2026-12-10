@@ -71,9 +71,17 @@ td:first-child .merged-cell{
     gap:2px!important;
     justify-content:center!important;
 }
-td:first-child .sub-item { display: none; }
+/* 移动端隐藏排名列下面的默认横杠 '-'，让排版更干净 */
+td:first-child .sub-item {
+    display: none;
+}
+/* 只有当排名发生变化（比如 ↑2 或 ↓1）时，才显示第二行 */
 td:first-child .sub-item.rank-up,
-td:first-child .sub-item.rank-down { display: block; font-size: 10px; }
+td:first-child .sub-item.rank-down {
+    display: block;
+    font-size: 10px;
+    margin-top: 2px;
+}
 
 .brand-name{font-size:12px;text-align:center;word-break:break-all;line-height:1.2}
 .star-name{font-size:11px;display:block;text-align:center;margin-top:2px;}
@@ -159,11 +167,10 @@ function updateView(){
     const tbody=document.querySelector('#dataTable tbody');
     let tbodyHtml='';
     
-    // 1. 寻找上一小时的基准快照（整点或最近的抓取）
+    // 寻找上一小时的基准快照
     const currentTimeStr = currentSnapshot.time.split(' ')[1];
     const currentHour = parseInt(currentTimeStr.split(':')[0], 10);
 
-    // 寻找上一个小时的最后一次抓取
     let baselineSnapshot = null;
     if (currentHour > 0) {
         const prevHourSnaps = todaySnapshots.filter(s => {
@@ -174,7 +181,6 @@ function updateView(){
             baselineSnapshot = prevHourSnaps[prevHourSnaps.length - 1];
         }
     }
-    // 如果找不到上一个小时，说明是今天第一次抓取，就用今天的第一次作为基准
     if (!baselineSnapshot && todayStart && todayStart.time !== currentSnapshot.time) {
         baselineSnapshot = todayStart;
     }
@@ -192,7 +198,7 @@ function updateView(){
             }
         }
         
-        // 2. 计算时增幅
+        // 计算时增幅
         let hourDelta='—',hourClass='';
         if (baselineSnapshot) {
             const bRow = baselineSnapshot.rows.find(r => r.id === row.id);
@@ -207,7 +213,7 @@ function updateView(){
             hourClass = 'up-hour';
         }
         
-        // 3. 计算日增幅
+        // 计算日增幅
         let dayDelta='0',dayClass='';
         if(lastYesterdaySnapshot){
             const dayBaselineRow = lastYesterdaySnapshot.rows.find(r=>r.id===row.id);
@@ -254,6 +260,7 @@ function drawCharts(){
         myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return
     }
     
+    // 按顺序遍历快照，只保留每个小时最大的心动数，防止被错乱覆盖
     for(let i=0;i<daySnapshots.length;i++){
         const curr=daySnapshots[i];
         const timeParts=curr.time.split(' ')[1].split(':');
@@ -269,11 +276,14 @@ function drawCharts(){
         curr.rows.forEach(row=>{
             const star=row.star;
             if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            hourlyTotalMap[star][axisHour]=row.count;
+            // 核心修复：只保留最新的最大值，避免数据回退导致差值为负
+            if (hourlyTotalMap[star][axisHour] === undefined || row.count > hourlyTotalMap[star][axisHour]) {
+                hourlyTotalMap[star][axisHour] = row.count;
+            }
         });
     }
     
-    // 计算图表增量（用当前小时的总数 - 上一个小时的总数）
+    // 计算图表增量
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         for(let h=0; h<=24; h++){
@@ -283,7 +293,9 @@ function drawCharts(){
                 } else {
                     const prevCount = hourlyTotalMap[star][h-1];
                     if (prevCount !== undefined) {
-                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h] - prevCount;
+                        // 确保不会出现负数，如果出现负数说明数据源错乱，按 0 处理或保持真实差值
+                        let diff = hourlyTotalMap[star][h] - prevCount;
+                        hourlyDeltaMap[star][h] = diff; 
                     } else {
                         hourlyDeltaMap[star][h] = hourlyTotalMap[star][h];
                     }
@@ -326,7 +338,7 @@ function drawCharts(){
 }
 
 function createLineOption(starName,data,isMain){
-    // 核心修改：将主线的宽度从 4 调整为 2，并略微缩小 symbolSize 显得更精致
+    // 粉色线条变细
     return isMain?{name:starName,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:6,z:10,connectNulls:true,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:true,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:true,lineStyle:{color:'#e0e0e0',width:1}}
 }
 function tooltipFormatter(params){if(!params||params.length===0)return'';let res=params[0].name+'点<br/>';params.sort((a,b)=>{if(a.seriesName.includes('穆祉丞'))return-1;if(b.seriesName.includes('穆祉丞'))return 1;return(b.value||-999999)-(a.value||-999999)});for(let i=0;i<Math.min(params.length,10);i++){const p=params[i];if(p.value!==null&&p.value!==undefined){let isMain=p.seriesName.includes('穆祉丞')||(document.getElementById('searchInput').value.trim()&&p.seriesName.includes(document.getElementById('searchInput').value.trim()));let color=isMain?'#ff6b81':'#999',weight=isMain?'bold':'normal';res+=`<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span><span style="color:${color};font-weight:${weight}">${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`}}return res}
