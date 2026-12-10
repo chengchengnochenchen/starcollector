@@ -399,12 +399,19 @@
             if (allData.length === 0) return;
             const keyword = document.getElementById('searchInput').value.trim();
             const currentSnapshot = allData[allData.length - 1];
+            
+            // 获取今天的所有快照，用于计算本日增幅
+            const todaySnapshots = allData.filter(s => s.date === currentSnapshot.date);
+            const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
+
+            // 获取上一个快照，用于计算排名变化
             const prevSnapshot = allData.length > 1 ? allData[allData.length - 2] : null;
             
             document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentSnapshot.time}`;
 
-            const todaySnapshots = allData.filter(s => s.date === currentSnapshot.date);
-            const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
+            // 【核心修复1】：获取当前小时（比如 16:58，就取 16）。计算本小时内的所有抓取记录。
+            const currentHourStr = currentSnapshot.time.split(' ')[1].substring(0, 2);
+            const currentHourSnapshots = todaySnapshots.filter(s => s.time.split(' ')[1].substring(0, 2) === currentHourStr);
 
             const tbody = document.querySelector('#dataTable tbody');
             let tbodyHtml = '';
@@ -423,13 +430,29 @@
                     }
                 }
 
+                // 【核心修复2】：累加本小时内的所有涨幅（时增幅）
                 let hourDelta = '—', hourClass = '';
-                if (row.delta !== null) {
-                    if (row.delta > 0) { hourDelta = `+${row.delta}`; hourClass = 'up-hour'; }
-                    else if (row.delta < 0) { hourDelta = `${row.delta}`; hourClass = 'down-hour'; }
+                let hourSum = null;
+                if (currentHourSnapshots.length > 0) {
+                    hourSum = 0;
+                    let hasDelta = false;
+                    for (let snap of currentHourSnapshots) {
+                        const sRow = snap.rows.find(r => r.id === row.id);
+                        if (sRow && sRow.delta !== null) {
+                            hourSum += sRow.delta;
+                            hasDelta = true;
+                        }
+                    }
+                    if (!hasDelta) hourSum = null;
+                }
+
+                if (hourSum !== null) {
+                    if (hourSum > 0) { hourDelta = `+${hourSum}`; hourClass = 'up-hour'; }
+                    else if (hourSum < 0) { hourDelta = `${hourSum}`; hourClass = 'down-hour'; }
                     else { hourDelta = '0'; }
                 }
 
+                // 本日增幅直接取最新的累计即可
                 let dayDelta = '—', dayClass = '';
                 if (todayStart) {
                     const startRow = todayStart.rows.find(r => r.id === row.id);
@@ -485,12 +508,10 @@
             
             const keyword = document.getElementById('searchInput').value.trim();
             
-            // 1. 永远画 0 到 24 的刻度
             const timeX = Array.from({length: 25}, (_, i) => i.toString()); 
             const deltaSeriesMap = {}; 
             const totalSeriesMap = {};
 
-            // 2. 找到今天的数据，和昨天深夜（23点）的数据
             const daySnapshots = allData.filter(s => s.date === selectedDate);
             
             const selectedDateObj = new Date(selectedDate.replace(/-/g, '/'));
@@ -499,7 +520,6 @@
             
             const prevDayLateSnapshots = allData.filter(s => {
                 if (s.date !== prevDateStr) return false;
-                // 提取昨天大于 22 点的数据
                 const hour = parseInt(s.time.split(' ')[1].substring(0, 2), 10);
                 return hour >= 22; 
             });
@@ -515,6 +535,10 @@
                 return;
             }
 
+            // 【图表逻辑修复】：合并同一小时的数据，累加本小时涨幅
+            const hourlyDeltaMap = {};
+            const hourlyTotalMap = {};
+
             for (let i = 0; i < combinedSnapshots.length; i++) {
                 const curr = combinedSnapshots[i];
                 
@@ -522,7 +546,6 @@
                 const hour = parseInt(timeParts[0], 10);
                 const minute = parseInt(timeParts[1], 10);
                 
-                // 提取时间：如果是 23:58，算作 24。如果是 16:58，算作 17。
                 let axisHour = hour;
                 if (minute >= 30) {
                     axisHour = hour + 1;
@@ -532,57 +555,64 @@
 
                 curr.rows.forEach(row => {
                     const star = row.star;
-                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(25).fill(null);
-                    if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(25).fill(null);
-                    
-                    // 核心逻辑：如果这是昨天 23:58 的数据（被归位到 24 点），今天 0 点也应该有它。
-                    if (isPrevDay && axisHour === 24) {
-                        // 昨天的 24 点，有真实的心动数
-                        totalSeriesMap[star][24] = row.count;
-                        // 昨天的 24 点，有真实的涨幅
-                        deltaSeriesMap[star][24] = row.delta !== null ? row.delta : 0;
+                    if (!hourlyTotalMap[star]) hourlyTotalMap[star] = {};
+                    if (!hourlyDeltaMap[star]) hourlyDeltaMap[star] = {};
 
-                        // 【关键动作】直接把这个数据强塞给今天的 0 点！
-                        totalSeriesMap[star][0] = row.count;
-                        deltaSeriesMap[star][0] = 0; // 新的一天，涨幅强制为 0
+                    if (isPrevDay && axisHour === 24) {
+                        hourlyTotalMap[star][24] = row.count;
+                        hourlyTotalMap[star][0] = row.count;
+                        hourlyDeltaMap[star][24] = row.delta !== null ? row.delta : 0;
+                        hourlyDeltaMap[star][0] = 0;
                     } else {
-                        // 今天白天的数据正常画
-                        totalSeriesMap[star][axisHour] = row.count;
-                        // 今天 0 点如果抓到了数据，涨幅也归 0
+                        hourlyTotalMap[star][axisHour] = row.count;
                         if (axisHour === 0) {
-                            deltaSeriesMap[star][0] = 0;
+                            hourlyDeltaMap[star][0] = 0;
                         } else {
-                            deltaSeriesMap[star][axisHour] = row.delta !== null ? row.delta : 0;
+                            // 同一小时内如果有多条抓取记录，进行累加
+                            if (row.delta !== null) {
+                                if (!hourlyDeltaMap[star][axisHour]) hourlyDeltaMap[star][axisHour] = 0;
+                                hourlyDeltaMap[star][axisHour] += row.delta;
+                            }
                         }
                     }
                 });
             }
 
-            const highlightStar = keyword && keyword !== '穆祉丞' ? Object.keys(totalSeriesMap).find(s => s.includes(keyword)) : '穆祉丞';
+            // 转换为数组供 ECharts 使用
+            const totalSeriesMapArr = {};
+            const deltaSeriesMapArr = {};
+            for (let star in hourlyTotalMap) {
+                totalSeriesMapArr[star] = Array.from({length: 25}, (_, i) => hourlyTotalMap[star][i] !== undefined ? hourlyTotalMap[star][i] : null);
+            }
+            for (let star in hourlyDeltaMap) {
+                deltaSeriesMapArr[star] = Array.from({length: 25}, (_, i) => hourlyDeltaMap[star][i] !== undefined ? hourlyDeltaMap[star][i] : null);
+            }
+
+            const highlightStar = keyword && keyword !== '穆祉丞' ? Object.keys(totalSeriesMapArr).find(s => s.includes(keyword)) : '穆祉丞';
 
             const deltaSeries = [];
-            for (let star in deltaSeriesMap) {
+            for (let star in deltaSeriesMapArr) {
                 if (keyword && star !== highlightStar) continue;
                 if (!keyword && !star.includes('穆祉丞')) continue;
-                deltaSeries.push(createLineOption(star, deltaSeriesMap[star], true));
+                deltaSeries.push(createLineOption(star, deltaSeriesMapArr[star], true));
             }
             if (!keyword) {
-                for (let star in deltaSeriesMap) {
+                for (let star in deltaSeriesMapArr) {
                     if (star.includes('穆祉丞')) continue;
-                    deltaSeries.push(createLineOption(star, deltaSeriesMap[star], false));
+                    deltaSeries.push(createLineOption(star, deltaSeriesMapArr[star], false));
                 }
             }
 
             const totalSeries = [];
-            for (let star in totalSeriesMap) {
+            for (let star in totalSeriesMapArr) {
                 if (keyword && star !== highlightStar) continue;
                 if (!keyword && !star.includes('穆祉丞')) continue;
-                totalSeries.push(createLineOption(star, totalSeriesMap[star], true));
+                totalSeries.push(createLineOption(star, totalSeriesMapArr[star], true));
             }
             if (!keyword) {
-                for (let star in totalSeriesMap) {
+                for (let star in totalSeriesMapArr) {
                     if (star.includes('穆祉丞')) continue;
-                    totalSeries.push(createLineOption(star, totalSeriesMap[star], false));
+                    totalSeries.push(createLineOption(star, totalSeriesMapArr[star], false));
                 }
             }
 
