@@ -159,7 +159,6 @@ function updateView(){
     const tbody=document.querySelector('#dataTable tbody');
     let tbodyHtml='';
     
-    // 计算图表归属的时间段
     const currTimeParts = currentSnapshot.time.split(' ')[1].split(':');
     const currHour = parseInt(currTimeParts[0], 10);
     const currMinute = parseInt(currTimeParts[1], 10);
@@ -205,7 +204,6 @@ function updateView(){
             }
         }
         
-        // 计算时增幅 (当前总数 - 上一个对应时段的总数)
         let hourDelta='—',hourClass='';
         if (baselineSnapshot) {
             const bRow = baselineSnapshot.rows.find(r => r.id === row.id);
@@ -217,7 +215,6 @@ function updateView(){
             }
         }
         
-        // 计算日增幅
         let dayDelta='—',dayClass='';
         if(lastYesterdaySnapshot){
             const dayBaselineRow = lastYesterdaySnapshot.rows.find(r=>r.id===row.id);
@@ -354,26 +351,19 @@ function createLineOption(starName,data,isMain){
     return isMain?{name:starName,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:6,z:10,connectNulls:true,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:true,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:true,lineStyle:{color:'#e0e0e0',width:1}}
 }
 
-// ================= 核心修复：纯粹的严格降序悬浮窗 =================
 function tooltipFormatter(params, chartType){
     if(!params||params.length===0)return'';
     let res=params[0].name+'点<br/>';
     
-    // 过滤掉 null 的数据（未采到的情况）
     const validParams = params.filter(p => p.value !== null && p.value !== undefined);
-    
-    // 完全按照数值从大到小排序
     validParams.sort((a,b)=> (b.value || 0) - (a.value || 0));
 
-    // 渲染列表，最多显示10条
     for(let i=0;i<Math.min(validParams.length, 10);i++){
         const p = validParams[i];
-        // 穆祉丞还是保持高亮颜色，但不影响排序
         let isMain = p.seriesName.includes('穆祉丞') || (document.getElementById('searchInput').value.trim() && p.seriesName.includes(document.getElementById('searchInput').value.trim()));
         let color = isMain ? '#ff6b81' : '#999';
         let weight = isMain ? 'bold' : 'normal';
         
-        // 如果图表类型是“心动总数(total)”，就在前面加排名序号
         let rankPrefix = '';
         if (chartType === 'total') {
             rankPrefix = (i + 1) + '. ';
