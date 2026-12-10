@@ -91,7 +91,6 @@
         
         tr:hover { background-color: #fff5f7; }
         
-        /* 【修复】：强行加 !important，防止被行内颜色覆盖 */
         .rank-up { color: #2ed573 !important; font-weight: bold !important; }
         .rank-down { color: #ff4757 !important; font-weight: bold !important; }
 
@@ -279,10 +278,7 @@
             const text = await res.text();
             const lines = text.trim().split('\n');
             const header = lines[0].replace(/^\uFEFF/, '');
-            
-            const maxLines = 200;
-            const startIndex = Math.max(1, lines.length - maxLines);
-            const dataLines = lines.slice(startIndex);
+            const dataLines = lines.slice(1);
             
             if (dataLines.length === 0) return [];
             
@@ -499,31 +495,35 @@
                 return;
             }
 
-            const timeX = Array.from({length: 25}, (_, i) => i.toString()); 
+            const timeX = Array.from({length: 24}, (_, i) => i.toString()); 
             const deltaSeriesMap = {}; 
             const totalSeriesMap = {};
 
             for (let i = 0; i < daySnapshots.length; i++) {
                 const curr = daySnapshots[i];
                 
+                // 【核心修复】：提取小时和分钟，四舍五入到最近的整点
+                // 16:58 -> 17, 23:58 -> 23 (不会变成 24，也不会变成 0)
                 const timeParts = curr.time.split(' ')[1].split(':');
                 const hour = parseInt(timeParts[0], 10);
                 const minute = parseInt(timeParts[1], 10);
-                const hourInt = minute >= 30 ? (hour + 1) % 24 : hour;
+                let hourInt = hour;
+                if (minute >= 30 && hour < 23) {
+                    hourInt = hour + 1;
+                }
 
                 curr.rows.forEach(row => {
                     const star = row.star;
-                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(25).fill(null);
+                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(24).fill(null);
                     totalSeriesMap[star][hourInt] = row.count;
                     if (row.delta !== null) {
-                        if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(25).fill(null);
+                        if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(24).fill(null);
                         deltaSeriesMap[star][hourInt] = row.delta;
                     }
                 });
             }
 
             const highlightStar = keyword && keyword !== '穆祉丞' ? Object.keys(totalSeriesMap).find(s => s.includes(keyword)) : '穆祉丞';
-            const hasTargetData = Object.keys(totalSeriesMap).some(s => s.includes('穆祉丞')) || (highlightStar && Object.keys(totalSeriesMap).some(s => s.includes(highlightStar)));
 
             const deltaSeries = [];
             for (let star in deltaSeriesMap) {
@@ -551,11 +551,11 @@
                 }
             }
 
-            const deltaTitle = hasTargetData ? '每小时增幅趋势' : '每小时增幅趋势（暂无目标明星数据）';
-            const totalTitle = hasTargetData ? '心动总数曲线' : '心动总数曲线（暂无目标明星数据）';
+            const deltaTitle = '每小时增幅趋势';
+            const totalTitle = '心动总数曲线';
 
             myChart.setOption({
-                title: { text: deltaTitle, left: 'center', textStyle: { fontSize: 16, color: hasTargetData ? '#666' : '#999' } },
+                title: { text: deltaTitle, left: 'center', textStyle: { fontSize: 16, color: '#666' } },
                 tooltip: { trigger: 'axis', formatter: tooltipFormatter },
                 grid: { left: '3%', right: '4%', top: '15%', bottom: '3%', containLabel: true },
                 xAxis: { type: 'category', data: timeX, boundaryGap: false, axisLine: { lineStyle: { color: '#ff9a9e' } } },
@@ -564,7 +564,7 @@
             }, true);
 
             totalChart.setOption({
-                title: { text: totalTitle, left: 'center', textStyle: { fontSize: 16, color: hasTargetData ? '#666' : '#999' } },
+                title: { text: totalTitle, left: 'center', textStyle: { fontSize: 16, color: '#666' } },
                 tooltip: { trigger: 'axis', formatter: tooltipFormatter },
                 grid: { left: '3%', right: '4%', top: '15%', bottom: '3%', containLabel: true },
                 xAxis: { type: 'category', data: timeX, boundaryGap: false, axisLine: { lineStyle: { color: '#ff9a9e' } } },
