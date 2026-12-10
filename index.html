@@ -130,39 +130,102 @@ async function loadData(){const repo=window.location.pathname.split('/')[1];cons
 function renderRecentDelta(){const tbody=document.querySelector('#recentDeltaTable tbody');tbody.innerHTML='';let recentRecords=[];for(let i=allData.length-1;i>=0;i--){const snap=allData[i];const row=snap.rows.find(r=>r.star.includes('穆祉丞'));if(row)recentRecords.push({time:snap.time.split(' ')[1].substring(0,5),count:row.count,delta:row.delta});if(recentRecords.length===5)break}if(recentRecords.length===0){tbody.innerHTML='<tr><td colspan="3" style="color:#999;">暂无穆祉丞的记录</td></tr>';return}let html='';recentRecords.forEach(rec=>{let deltaStr='—',colorClass='';if(rec.delta!==null){deltaStr=rec.delta>0?`+${rec.delta}`:rec.delta;colorClass=rec.delta>0?'up-hour':(rec.delta<0?'down-hour':'')}html+=`<tr><td>${rec.time}</td><td>${rec.count.toLocaleString()}</td><td class="${colorClass}">${deltaStr}</td></tr>`});tbody.innerHTML=html}
 function renderDailyDelta(){const tbody=document.querySelector('#dailyDeltaTable tbody');tbody.innerHTML='';const dailyLastSnapshots={};allData.forEach(snap=>{dailyLastSnapshots[snap.date]=snap});const sortedDates=Object.keys(dailyLastSnapshots).sort().reverse();let html='';let count=0;for(let i=0;i<sortedDates.length;i++){if(count>=7)break;const currDate=sortedDates[i];const currSnap=dailyLastSnapshots[currDate];const currRow=currSnap.rows.find(r=>r.star.includes('穆祉丞'));if(!currRow)continue;let displayDate=currDate.substring(5).replace('-','.');let deltaStr='—',colorClass='';if(i<sortedDates.length-1){const prevDate=sortedDates[i+1];const prevSnap=dailyLastSnapshots[prevDate];const prevRow=prevSnap.rows.find(r=>r.star.includes('穆祉丞'));if(prevRow){const diff=currRow.count-prevRow.count;deltaStr=diff>0?`+${diff}`:(diff<0?diff:'0');colorClass=diff>0?'up-day':(diff<0?'down-day':'')}}else{deltaStr=`+${currRow.count}`;colorClass='up-day'}html+=`<tr><td>${displayDate}</td><td>${currRow.count.toLocaleString()}</td><td class="${colorClass}">${deltaStr}</td></tr>`;count++}if(count===0){tbody.innerHTML='<tr><td colspan="3" style="color:#999;">暂无足够的历史数据</td></tr>'}else{tbody.innerHTML=html}}
 function initDatePicker(){const picker=document.getElementById('datePicker');const dates=new Set();allData.forEach(s=>dates.add(s.date));const sortedDates=Array.from(dates).sort().reverse();if(sortedDates.length>0){picker.max=sortedDates[0];picker.min=sortedDates[sortedDates.length-1];picker.value=sortedDates[0]}}
-function updateView(){if(allData.length===0)return;const keyword=document.getElementById('searchInput').value.trim();const currentSnapshot=allData[allData.length-1];const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);const todayStart=todaySnapshots.length>0?todaySnapshots[0]:null;const yesterdaySnapshots=allData.filter(s=>s.date!==currentSnapshot.date&&s.time<currentSnapshot.time);const lastYesterdaySnapshot=yesterdaySnapshots.length>0?yesterdaySnapshots[yesterdaySnapshots.length-1]:null;const prevSnapshot=allData.length>1?allData[allData.length-2]:null;document.getElementById('lastUpdateTime').textContent=`最新采集时间：${currentSnapshot.time}`;const parts=currentSnapshot.time.split(' ')[0].split('-');const todayMMDD=`${parts[1]}.${parts[2]}`;const tbody=document.querySelector('#dataTable tbody');let tbodyHtml='';currentSnapshot.rows.forEach(row=>{if(keyword&&!row.brand.includes(keyword)&&!row.star.includes(keyword))return;const isTarget=row.star.includes('穆祉丞')||(keyword&&row.star.includes(keyword));let rankChange='-',rankClass='';if(prevSnapshot){const prevRow=prevSnapshot.rows.find(r=>r.id===row.id);if(prevRow){const diff=prevRow.rank-row.rank;if(diff>0){rankChange=`↑${diff}`;rankClass='rank-up'}else if(diff<0){rankChange=`↓${Math.abs(diff)}`;rankClass='rank-down'}}}
-// —— 表格时增幅计算 —— 
-let hourDelta='—',hourClass='',hourSum=null;
-const currentSnapTime = new Date(currentSnapshot.time.replace(' ', 'T'));
-let targetHour = currentSnapTime.getHours();
-// 如果整点或45分后，增量算给上一小时
-if (currentSnapTime.getMinutes() === 0 || currentSnapTime.getMinutes() >= 45) {
-    targetHour = targetHour - 1;
-    if (targetHour < 0) targetHour = 0;
-}
-const targetHourSnapshots = todaySnapshots.filter(s => {
-    const sTime = new Date(s.time.replace(' ', 'T'));
-    let sHour = sTime.getHours();
-    if (sTime.getMinutes() === 0 || sTime.getMinutes() >= 45) {
-        sHour -= 1;
-        if (sHour < 0) sHour = 0;
+function updateView(){
+    if(allData.length===0)return;
+    const keyword=document.getElementById('searchInput').value.trim();
+    const currentSnapshot=allData[allData.length-1];
+    const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
+    const todayStart=todaySnapshots.length>0?todaySnapshots[0]:null;
+    const yesterdaySnapshots=allData.filter(s=>s.date!==currentSnapshot.date&&s.time<currentSnapshot.time);
+    const lastYesterdaySnapshot=yesterdaySnapshots.length>0?yesterdaySnapshots[yesterdaySnapshots.length-1]:null;
+    const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
+    document.getElementById('lastUpdateTime').textContent=`最新采集时间：${currentSnapshot.time}`;
+    const parts=currentSnapshot.time.split(' ')[0].split('-');
+    const todayMMDD=`${parts[1]}.${parts[2]}`;
+    const tbody=document.querySelector('#dataTable tbody');
+    let tbodyHtml='';
+    
+    // 预先算出当前所属的小时和需要包含的快照
+    const currentSnapTime = new Date(currentSnapshot.time.replace(' ', 'T'));
+    let currentHour = currentSnapTime.getHours();
+    const currentMinute = currentSnapTime.getMinutes();
+    // 如果是在 00 分（整点）抓取，它其实属于上一个小时的结算
+    if (currentMinute === 0) {
+        currentHour -= 1;
+        if (currentHour < 0) currentHour = 0;
     }
-    return sHour === targetHour;
-});
-if (targetHourSnapshots.length > 0) {
-    hourSum = 0;
-    let hasDelta = false;
-    for (let snap of targetHourSnapshots) {
-        const sRow = snap.rows.find(r => r.id === row.id);
-        if (sRow && sRow.delta !== null) {
-            hourSum += sRow.delta;
-            hasDelta = true;
+    
+    const targetHourSnapshots = todaySnapshots.filter(s => {
+        const sTime = new Date(s.time.replace(' ', 'T'));
+        let sHour = sTime.getHours();
+        if (sTime.getMinutes() === 0) {
+            sHour -= 1;
+            if (sHour < 0) sHour = 0;
         }
-    }
-    if (!hasDelta) hourSum = null;
+        return sHour === currentHour;
+    });
+
+    currentSnapshot.rows.forEach(row=>{
+        if(keyword&&!row.brand.includes(keyword)&&!row.star.includes(keyword))return;
+        const isTarget=row.star.includes('穆祉丞')||(keyword&&row.star.includes(keyword));
+        let rankChange='-',rankClass='';
+        if(prevSnapshot){
+            const prevRow=prevSnapshot.rows.find(r=>r.id===row.id);
+            if(prevRow){
+                const diff=prevRow.rank-row.rank;
+                if(diff>0){rankChange=`↑${diff}`;rankClass='rank-up'}
+                else if(diff<0){rankChange=`↓${Math.abs(diff)}`;rankClass='rank-down'}
+            }
+        }
+        
+        // 计算时增幅
+        let hourDelta='—',hourClass='',hourSum=null;
+        if(targetHourSnapshots.length > 0){
+            hourSum = 0;
+            let hasDelta = false;
+            for (let snap of targetHourSnapshots) {
+                const sRow = snap.rows.find(r => r.id === row.id);
+                if (sRow && sRow.delta !== null) {
+                    hourSum += sRow.delta;
+                    hasDelta = true;
+                }
+            }
+            if (!hasDelta) hourSum = null;
+        }
+        if(hourSum!==null){
+            if(hourSum>0){hourDelta=`+${hourSum}`;hourClass='up-hour'}
+            else if(hourSum<0){hourDelta=`${hourSum}`;hourClass='down-hour'}
+            else{hourDelta='0'}
+        }
+        
+        let dayDelta='0',dayClass='',baselineRow=null;
+        if(lastYesterdaySnapshot){baselineRow=lastYesterdaySnapshot.rows.find(r=>r.id===row.id)}
+        else if(todayStart&&todayStart.time!==currentSnapshot.time){baselineRow=todayStart.rows.find(r=>r.id===row.id)}
+        if(baselineRow){
+            const diff=row.count-baselineRow.count;
+            if(diff>0){dayDelta=`+${diff}`;dayClass='up-day'}
+            else if(diff<0){dayDelta=`${diff}`;dayClass='down-day'}
+            else{dayDelta='0';dayClass=''}
+        }else{
+            dayDelta=`+${row.count}`;dayClass='up-day'
+        }
+        
+        const weekday=getWeekday(row.announcement_date,currentSnapshot.time);
+        const dateDisplay=weekday?`${row.announcement_date}<span class="weekday-text">${weekday}</span>`:row.announcement_date;
+        const isToday=row.announcement_date===todayMMDD;
+        const dateCellClass=isToday?'date-cell today-date':'date-cell';
+        const trClass=isTarget?'class="muzhicheng-row"':'';
+        tbodyHtml+=`<tr ${trClass}>
+            <td><div class="merged-cell"><span>${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
+            <td><span class="${dateCellClass}">${dateDisplay}</span></td>
+            <td class="col-brand-star"><div class="merged-cell"><span class="brand-name">${row.brand}</span><span class="star-name">${row.star}</span></div></td>
+            <td><span class="count-value">${row.count.toLocaleString()}</span></td>
+            <td><div class="delta-group"><span class="hour-val ${hourClass}">${hourDelta}</span><span class="delta-divider">/</span><span class="day-val ${dayClass}">${dayDelta}</span></div></td>
+        </tr>`;
+    });
+    tbody.innerHTML=tbodyHtml;
+    drawCharts();
 }
-if(hourSum!==null){if(hourSum>0){hourDelta=`+${hourSum}`;hourClass='up-hour'}else if(hourSum<0){hourDelta=`${hourSum}`;hourClass='down-hour'}else{hourDelta='0'}}
-let dayDelta='0',dayClass='',baselineRow=null;if(lastYesterdaySnapshot){baselineRow=lastYesterdaySnapshot.rows.find(r=>r.id===row.id)}else if(todayStart&&todayStart.time!==currentSnapshot.time){baselineRow=todayStart.rows.find(r=>r.id===row.id)}if(baselineRow){const diff=row.count-baselineRow.count;if(diff>0){dayDelta=`+${diff}`;dayClass='up-day'}else if(diff<0){dayDelta=`${diff}`;dayClass='down-day'}else{dayDelta='0';dayClass=''}}else{dayDelta=`+${row.count}`;dayClass='up-day'}const weekday=getWeekday(row.announcement_date,currentSnapshot.time);const dateDisplay=weekday?`${row.announcement_date}<span class="weekday-text">${weekday}</span>`:row.announcement_date;const isToday=row.announcement_date===todayMMDD;const dateCellClass=isToday?'date-cell today-date':'date-cell';const trClass=isTarget?'class="muzhicheng-row"':'';tbodyHtml+=`<tr ${trClass}><td><div class="merged-cell"><span>${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td><td><span class="${dateCellClass}">${dateDisplay}</span></td><td class="col-brand-star"><div class="merged-cell"><span class="brand-name">${row.brand}</span><span class="star-name">${row.star}</span></div></td><td><span class="count-value">${row.count.toLocaleString()}</span></td><td><div class="delta-group"><span class="hour-val ${hourClass}">${hourDelta}</span><span class="delta-divider">/</span><span class="day-val ${dayClass}">${dayDelta}</span></div></td></tr>`});tbody.innerHTML=tbodyHtml;drawCharts()}
 function drawCharts(){const selectedDate=document.getElementById('datePicker').value;if(!selectedDate)return;const keyword=document.getElementById('searchInput').value.trim();const timeX=Array.from({length:24},(_,i)=>i.toString());const hourlyDeltaMap={},hourlyTotalMap={};const daySnapshots=allData.filter(s=>s.date===selectedDate);if(daySnapshots.length<1){const emptyOption={title:{text:"当日暂无数据",left:'center',top:'center',textStyle:{color:'#999',fontSize:16,fontWeight:'normal'}}};myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return}const selectedDateObj=new Date(selectedDate.replace(/-/g,'/'));const prevDateObj=new Date(selectedDateObj.getTime()-86400000);const prevDateStr=`${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth()+1).padStart(2,'0')}-${String(prevDateObj.getDate()).padStart(2,'0')}`;const prevDaySnapshots=allData.filter(s=>s.date===prevDateStr);let lastPrevDaySnapshot=null;if(prevDaySnapshots.length>0)lastPrevDaySnapshot=prevDaySnapshots[prevDaySnapshots.length-1];if(lastPrevDaySnapshot){const prevHour=parseInt(lastPrevDaySnapshot.time.split(' ')[1].substring(0,2),10);if(prevHour>=22){lastPrevDaySnapshot.rows.forEach(row=>{const star=row.star;if(!hourlyTotalMap[star])hourlyTotalMap[star]={};if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};hourlyTotalMap[star][0]=row.count;hourlyDeltaMap[star][0]=0})}}
 // —— 图表核心修正：严格归属小时 —— 
 for(let i=0;i<daySnapshots.length;i++){
@@ -172,8 +235,8 @@ for(let i=0;i<daySnapshots.length;i++){
     const minute=parseInt(timeParts[1],10);
     
     let axisHour = hour;
-    // 整点或45分后抓的，算作上一小时
-    if (minute === 0 || minute >= 45) {
+    // 因为你每15分钟抓一次，只有整点（如11:00）才算作前一小时的结算
+    if (minute === 0) {
         axisHour = hour - 1;
         if (axisHour < 0) axisHour = 0; 
     }
@@ -183,7 +246,7 @@ for(let i=0;i<daySnapshots.length;i++){
         if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         
-        // 总数始终覆盖，取该小时最后一次抓取的总数
+        // 总数取该小时最后一次抓取的值
         hourlyTotalMap[star][axisHour]=row.count;
         
         if(axisHour===0){
@@ -191,7 +254,7 @@ for(let i=0;i<daySnapshots.length;i++){
         } else {
             if(row.delta!==null){
                 if(!hourlyDeltaMap[star][axisHour])hourlyDeltaMap[star][axisHour]=0;
-                // 把增量加给那个小时
+                // 累加增量
                 hourlyDeltaMap[star][axisHour]+=row.delta;
             }
         }
