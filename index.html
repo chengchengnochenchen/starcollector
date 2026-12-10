@@ -368,7 +368,7 @@ function drawCharts(){
         myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return;
     }
     
-    // 处理总数据，并强行把第二天 0 点的数据塞给第一天的 24 点
+    // 寻找下一天的第一条数据（0点）
     const nextDaySnapshots = allData.filter(s => s.date > selectedDate);
     const firstNextDaySnapshot = nextDaySnapshots.length > 0 ? nextDaySnapshots[0] : null;
 
@@ -378,6 +378,7 @@ function drawCharts(){
         const hour=parseInt(timeParts[0],10);
         const minute=parseInt(timeParts[1],10);
         
+        // 保留原有归类逻辑，整点归前一小时
         let axisHour = hour;
         if (minute === 0) {
             axisHour = hour - 1;
@@ -393,7 +394,7 @@ function drawCharts(){
         });
     }
     
-    // 把今天第一波数据（0点），映射给昨天的 24 点
+    // 【核心修复】：把下一天（今天）0 点的数据，直接嫁接给上一天（昨天）的 24 点
     if (firstNextDaySnapshot) {
         firstNextDaySnapshot.rows.forEach(row=>{
             const star=row.star;
