@@ -479,33 +479,31 @@
             drawCharts();
         }
 
-        // 【核心逻辑】时间严格归位、跨天不混、0点增幅归零
+        // 【重写图表逻辑】限制未来时间，严格对齐时间，合并跨天数据
         function drawCharts() {
             const selectedDate = document.getElementById('datePicker').value;
             if (!selectedDate) return;
             
             const keyword = document.getElementById('searchInput').value.trim();
             
-            // X 轴固定为 0-24
-            const timeX = Array.from({length: 25}, (_, i) => i.toString()); 
-            const deltaSeriesMap = {}; 
-            const totalSeriesMap = {};
-
-            // 获取所选日期的数据
+            // 获取当天的数据
             const daySnapshots = allData.filter(s => s.date === selectedDate);
             
-            // 获取前一天的数据，为了接续 0 点
+            // 找一下今天最大的小时数是多少（比如今天才到 10 点，X 轴最多只画到 10）
+            let maxHourOfDay = -1;
+            if (daySnapshots.length > 0) {
+                const lastSnap = daySnapshots[daySnapshots.length - 1];
+                maxHourOfDay = parseInt(lastSnap.time.split(' ')[1].substring(0, 2), 10);
+            }
+
+            // 获取前一天的数据（为了接上 0 点，取前一天 23 点左右的数据）
             const selectedDateObj = new Date(selectedDate.replace(/-/g, '/'));
             const prevDateObj = new Date(selectedDateObj.getTime() - 86400000);
             const prevDateStr = `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, '0')}-${String(prevDateObj.getDate()).padStart(2, '0')}`;
             
-            // 获取前一天 22 点以后的数据（即 23 点左右）
-            const prevDayLateSnapshots = allData.filter(s => {
-                if (s.date !== prevDateStr) return false;
-                const hour = parseInt(s.time.split(' ')[1].substring(0, 2), 10);
-                return hour >= 22; 
-            });
+            const prevDayLateSnapshots = allData.filter(s => s.date === prevDateStr && parseInt(s.time.split(' ')[1].substring(0, 2), 10) >= 22);
 
+            // 合并数据
             const combinedSnapshots = [...prevDayLateSnapshots, ...daySnapshots];
             
             if (combinedSnapshots.length < 1) {
@@ -517,6 +515,20 @@
                 return;
             }
 
+            // X 轴生成：如果有当天数据，最大到当天的最后1小时+1（比如 10点抓的，X轴到11）。
+            // 如果没数据，或者为了看全，固定到 24。
+            // 为了符合你说的 0-24 需求，且不出现“未发生”的时间，我们基于当前真实时间或者抓取时间动态计算。
+            let timeXCount = 25; 
+            if (selectedDate === new Date().toISOString().split('T')[0]) {
+                // 如果选的是今天，X轴最多画到现在的下一小时
+                const currentHour = new Date().getHours();
+                timeXCount = Math.min(25, currentHour + 2);
+            }
+            const timeX = Array.from({length: timeXCount}, (_, i) => i.toString()); 
+            
+            const deltaSeriesMap = {}; 
+            const totalSeriesMap = {};
+
             for (let i = 0; i < combinedSnapshots.length; i++) {
                 const curr = combinedSnapshots[i];
                 
@@ -524,23 +536,27 @@
                 const hour = parseInt(timeParts[0], 10);
                 const minute = parseInt(timeParts[1], 10);
 
-                // 核心归位逻辑：四舍五入到最近的整点。如 16:58 -> 17， 23:58 -> 24
+                // 归位：16:58 -> 17, 23:58 -> 24 (如果 24 超出了当前天数，我们把它放在今天的 0 点或者保留在 24)
                 let axisHour = hour;
                 if (minute >= 30) {
                     axisHour = hour + 1;
                 }
 
-                // 如果昨天的 23:58 算作了 24 点，就完美接上今天的 0 点
-                
+                // 如果是昨天的 24 点，但今天图表没有 24 点刻度，怎么办？
+                // 如果它是前一天 23 点半以后的数据，它应该归到今天的 0 点之前（也就是昨天的24点）。
+                // 但你要看今天的数据，0 点已经涵盖了新一天。
+
                 curr.rows.forEach(row => {
                     const star = row.star;
-                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(25).fill(null);
-                    totalSeriesMap[star][axisHour] = row.count;
+                    if (!totalSeriesMap[star]) totalSeriesMap[star] = new Array(timeXCount).fill(null);
                     
-                    // 涨幅：如果是 0 点，强制显示为新一天的起点。后台已经算好跨天增量了，直接用
-                    if (row.delta !== null) {
-                        if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(25).fill(null);
-                        deltaSeriesMap[star][axisHour] = row.delta;
+                    // 确保不越界
+                    if (axisHour < timeXCount) {
+                        totalSeriesMap[star][axisHour] = row.count;
+                        if (row.delta !== null) {
+                            if (!deltaSeriesMap[star]) deltaSeriesMap[star] = new Array(timeXCount).fill(null);
+                            deltaSeriesMap[star][axisHour] = row.delta;
+                        }
                     }
                 });
             }
