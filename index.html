@@ -127,10 +127,10 @@
             text-align: center;
         }
 
-        /* 【新增】当天官宣日期的高亮样式 */
+        /* ===== 官宣日期高亮 ===== */
         .date-cell { color: #d6336c; }
         .date-cell.today-date { 
-            color: #ff6b81; /* 更亮的粉色 */
+            color: #ff6b81; /* 亮粉色 */
             font-weight: bold; 
             text-shadow: 0 0 2px rgba(255, 107, 129, 0.3);
         }
@@ -441,7 +441,7 @@
             const currentHourStr = currentSnapshot.time.split(' ')[1].substring(0, 2);
             const currentHourSnapshots = todaySnapshots.filter(s => s.time.split(' ')[1].substring(0, 2) === currentHourStr);
 
-            // 【新增】获取今天的 MM.DD 格式，用于日期高亮比对
+            // 获取今天的 MM.DD 格式，用于日期高亮比对
             const parts = currentSnapshot.time.split(' ')[0].split('-');
             const todayMMDD = `${parts[1]}.${parts[2]}`;
 
@@ -507,7 +507,7 @@
                 const weekday = getWeekday(row.announcement_date, currentSnapshot.time);
                 const dateDisplay = weekday ? `${row.announcement_date}<span class="weekday-text">${weekday}</span>` : row.announcement_date;
 
-                // 【新增】判断官宣日期是否是当天，如果是，添加高亮类名
+                // 判断官宣日期是否是当天，如果是，添加高亮类名
                 const isToday = row.announcement_date === todayMMDD;
                 const dateCellClass = isToday ? 'date-cell today-date' : 'date-cell';
 
@@ -724,9 +724,4 @@
                     let weight = isMain ? 'bold' : 'normal';
                     res += `<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span>
                             <span style="color:${color};font-weight:${weight}">${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`;
-                }
-            }
-            return res;
-        }
-
-        document.getElementById('searchInput
+               
