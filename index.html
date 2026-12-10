@@ -139,22 +139,17 @@ window.addEventListener('resize',()=>{myChart.resize();totalChart.resize()});
 
 function safeParseInt(val) {
     if (!val) return 0;
-    const parsed = parseInt(val.toString().replace(/,/g, '').trim(), 10);
+    const parsed = parseInt(val.toString().replace(/,/g, '').replace(/\+/g, '').trim(), 10);
     return isNaN(parsed) ? 0 : parsed;
 }
 
-// 核心修复：对日期字符串进行清洗和标准化，兼容斜杠和横杠
 function parseDateStr(str) {
     if (!str) return null;
-    // 将 2026/12/9 或者 2026-12-9 统一补齐，并转成标准 ISO 格式
-    let cleanStr = str.replace(/\//g, '-').replace(' ', 'T');
-    let parts = cleanStr.split('T');
-    if (parts.length !== 2) return null;
-    
+    let clean = str.replace(/\//g, '-').trim();
+    let parts = clean.split(/\s+/);
     let datePart = parts[0];
-    let timePart = parts[1];
+    let timePart = parts[1] || '00:00:00';
     
-    // 补齐月份和日期（例如把 2026-12-9 变成 2026-12-09）
     let dParts = datePart.split('-');
     if (dParts.length === 3) {
         let year = dParts[0];
@@ -162,14 +157,15 @@ function parseDateStr(str) {
         let day = dParts[2].padStart(2, '0');
         datePart = `${year}-${month}-${day}`;
     }
-
+    
     let tParts = timePart.split(':');
-    let hour = tParts[0].padStart(2, '0');
-    let minute = tParts[1] ? tParts[1].padStart(2, '0') : '00';
-    let second = tParts[2] ? tParts[2].padStart(2, '0') : '00';
+    let hour = (tParts[0] || '00').padStart(2, '0');
+    let minute = (tParts[1] || '00').padStart(2, '0');
+    let second = (tParts[2] || '00').padStart(2, '0');
     timePart = `${hour}:${minute}:${second}`;
 
-    const d = new Date(`${datePart}T${timePart}`);
+    let finalStr = `${datePart}T${timePart}`;
+    let d = new Date(finalStr);
     return isNaN(d.getTime()) ? null : d;
 }
 
@@ -187,36 +183,39 @@ async function loadData(){
         allData = [];
 
         rawData.forEach(row=>{
-            const time=row['采集时间'];
-            if(!time)return;
+            const time = row['采集时间'];
+            if(!time) return;
             
-            // 使用标准化后的日期作为基准
             const parsedTime = parseDateStr(time);
-            // 强行把日期字符串转成标准的 YYYY-MM-DD 格式，保证跨天对比不出错
-            let stdDateStr = '';
-            if (parsedTime) {
-                const y = parsedTime.getFullYear();
-                const m = String(parsedTime.getMonth() + 1).padStart(2, '0');
-                const d = String(parsedTime.getDate()).padStart(2, '0');
-                stdDateStr = `${y}-${m}-${d}`;
-            } else {
-                return; // 解析不了的日期直接丢弃
-            }
+            if(!parsedTime) return;
 
-            if(!snapshotsMap[time]) snapshotsMap[time]={time:time,date:stdDateStr,period:row['周期'],rows:[],parsedDate:parsedTime};
+            const y = parsedTime.getFullYear();
+            const m = String(parsedTime.getMonth() + 1).padStart(2, '0');
+            const d = String(parsedTime.getDate()).padStart(2, '0');
+            const stdDateStr = `${y}-${m}-${d}`;
+
+            if(!snapshotsMap[time]) {
+                snapshotsMap[time] = {
+                    time: time, 
+                    date: stdDateStr, 
+                    period: row['周期'], 
+                    rows: [], 
+                    parsedDate: parsedTime
+                };
+            }
             
             snapshotsMap[time].rows.push({
-                id:row['条目ID'] ? row['条目ID'].trim() : '',
-                rank:safeParseInt(row['排名']),
-                brand:row['品牌'],
-                star:row['明星'],
-                announcement_date:row['官宣日期'],
-                count:safeParseInt(row['心动数']),
-                delta:row['本轮新增'] && row['本轮新增'] !== '—' ? safeParseInt(row['本轮新增']) : null
+                id: row['条目ID'] ? row['条目ID'].trim() : '',
+                rank: safeParseInt(row['排名']),
+                brand: row['品牌'],
+                star: row['明星'],
+                announcement_date: row['官宣日期'],
+                count: safeParseInt(row['心动数']),
+                delta: row['本轮新增'] && row['本轮新增'] !== '—' ? safeParseInt(row['本轮新增']) : null
             });
         });
         
-        allData=Object.values(snapshotsMap).sort((a,b)=> a.parsedDate - b.parsedDate);
+        allData = Object.values(snapshotsMap).sort((a,b)=> a.parsedDate - b.parsedDate);
         
         initDatePicker();
         renderRecentDelta();
@@ -239,7 +238,6 @@ function updateView(){
     const currentSnapshot=allData[allData.length-1];
     const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
     
-    // 修复日增幅：严格找日期小于今天的最后一条快照
     const yesterdaySnapshots=allData.filter(s=>s.date < currentSnapshot.date);
     const lastYesterdaySnapshot=yesterdaySnapshots.length>0?yesterdaySnapshots[yesterdaySnapshots.length-1]:null;
     const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
