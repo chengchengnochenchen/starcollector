@@ -454,8 +454,9 @@ function drawCharts(){
     },true);
 }
 
+// 【核心修改】：将 smooth 设为 false，让折线变得有棱有角
 function createLineOption(starName,data,isMain){
-    return isMain?{name:starName,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:6,z:10,connectNulls:false,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:true,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:false,lineStyle:{color:'#e0e0e0',width:1}}
+    return isMain?{name:starName,type:'line',data:data,smooth:false,symbol:'circle',symbolSize:6,z:10,connectNulls:false,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:false,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:false,lineStyle:{color:'#e0e0e0',width:1}}
 }
 
 function tooltipFormatter(params, chartType){
@@ -465,12 +466,10 @@ function tooltipFormatter(params, chartType){
     const keyword = document.getElementById('searchInput').value.trim();
     const validParams = params.filter(p => p.value !== null && p.value !== undefined);
     
-    // 修复：去除了强制置顶，纯粹按数值从大到小排序（降序）
     validParams.sort((a,b)=> (b.value || 0) - (a.value || 0));
 
     for(let i=0;i<Math.min(validParams.length, 10);i++){
         const p = validParams[i];
-        // 仅保留高亮颜色，不再改变排序位置
         let isMain = p.seriesName.includes('穆祉丞') || (keyword && p.seriesName.includes(keyword));
         let color = isMain ? '#ff6b81' : '#999';
         let weight = isMain ? 'bold' : 'normal';
