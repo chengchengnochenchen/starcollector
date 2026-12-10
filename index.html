@@ -63,7 +63,6 @@ input[type="date"]{padding:8px 12px;border:1px solid var(--secondary);border-rad
 th{font-size:11px!important;padding:8px 2px;white-space:nowrap;font-weight:bold}
 td{padding:8px 2px}
 .col-brand-star{padding-left:4px;padding-right:4px}
-/* 统一排名和品牌列均为上下两行 */
 .col-brand-star .merged-cell,
 td:first-child .merged-cell{
     flex-direction:column!important;
@@ -71,17 +70,9 @@ td:first-child .merged-cell{
     gap:2px!important;
     justify-content:center!important;
 }
-/* 移动端隐藏排名列下面的默认横杠 '-'，让排版更干净 */
-td:first-child .sub-item {
-    display: none;
-}
-/* 只有当排名发生变化（比如 ↑2 或 ↓1）时，才显示第二行 */
+td:first-child .sub-item { display: none; }
 td:first-child .sub-item.rank-up,
-td:first-child .sub-item.rank-down {
-    display: block;
-    font-size: 10px;
-    margin-top: 2px;
-}
+td:first-child .sub-item.rank-down { display: block; font-size: 10px; margin-top: 2px; }
 
 .brand-name{font-size:12px;text-align:center;word-break:break-all;line-height:1.2}
 .star-name{font-size:11px;display:block;text-align:center;margin-top:2px;}
@@ -167,12 +158,11 @@ function updateView(){
     const tbody=document.querySelector('#dataTable tbody');
     let tbodyHtml='';
     
-    // 寻找上一个整点的基准快照（专门用于表格的时增幅计算）
+    // 寻找上一小时的基准快照
     const currentTimeStr = currentSnapshot.time.split(' ')[1];
     const currentHour = parseInt(currentTimeStr.split(':')[0], 10);
 
     let baselineSnapshot = null;
-    // 从今天的数据中找，优先找上一个小时的最后一次记录（例如 12:15 找 11:xx 的最后一次）
     if (currentHour > 0) {
         const prevHourSnaps = todaySnapshots.filter(s => {
             const h = parseInt(s.time.split(' ')[1].split(':')[0], 10);
@@ -182,7 +172,6 @@ function updateView(){
             baselineSnapshot = prevHourSnaps[prevHourSnaps.length - 1];
         }
     }
-    // 如果找不到，用今天最早的记录作为基准
     if (!baselineSnapshot && todayStart && todayStart.time !== currentSnapshot.time) {
         baselineSnapshot = todayStart;
     }
@@ -200,7 +189,7 @@ function updateView(){
             }
         }
         
-        // 计算时增幅：当前总数 - 上一个整点的总数（直接相减）
+        // 计算时增幅
         let hourDelta='—',hourClass='';
         if (baselineSnapshot) {
             const bRow = baselineSnapshot.rows.find(r => r.id === row.id);
@@ -261,7 +250,7 @@ function drawCharts(){
         myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return
     }
     
-    // 核心图表逻辑：直接取每小时最后一个快照的总数
+    // 统计图表，直接覆盖总数
     for(let i=0;i<daySnapshots.length;i++){
         const curr=daySnapshots[i];
         const timeParts=curr.time.split(' ')[1].split(':');
@@ -269,7 +258,6 @@ function drawCharts(){
         const minute=parseInt(timeParts[1],10);
         
         let axisHour = hour;
-        // 只有整点抓取的，才算作上一个小时的最终值。比如 12:00 算作 11点 的最终值
         if (minute === 0) {
             axisHour = hour - 1;
             if (axisHour < 0) axisHour = 0;
@@ -278,16 +266,14 @@ function drawCharts(){
         curr.rows.forEach(row=>{
             const star=row.star;
             if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            // 直接覆盖，或者取该小时的最后一个记录（因为数据是按时间顺序的，直接覆盖即可）
             hourlyTotalMap[star][axisHour]=row.count;
         });
     }
     
-    // 计算图表增量（用当前小时的总数 - 上一个小时的总数）
+    // 计算图表增量
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         for(let h=0; h<=24; h++){
-            // 【核心隐藏逻辑】如果是 12.10，且是 8点，且不是穆祉丞，则不记录该点的增幅（设为 null）
             if (selectedDate === '2026-12-10' && h === 8 && !star.includes('穆祉丞')) {
                 hourlyDeltaMap[star][h] = null;
                 continue;
@@ -301,7 +287,7 @@ function drawCharts(){
                     if (prevCount !== undefined) {
                         hourlyDeltaMap[star][h] = hourlyTotalMap[star][h] - prevCount;
                     } else {
-                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h]; // 缺少上一小时数据则全算新增
+                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h];
                     }
                 }
             }
