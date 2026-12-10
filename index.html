@@ -127,7 +127,13 @@
             text-align: center;
         }
 
+        /* 【新增】当天官宣日期的高亮样式 */
         .date-cell { color: #d6336c; }
+        .date-cell.today-date { 
+            color: #ff6b81; /* 更亮的粉色 */
+            font-weight: bold; 
+            text-shadow: 0 0 2px rgba(255, 107, 129, 0.3);
+        }
         .weekday-text { color: #999; font-size: 13px; margin-left: 4px; }
 
         .recent-delta-box {
@@ -424,7 +430,7 @@
             const todaySnapshots = allData.filter(s => s.date === currentSnapshot.date);
             const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
 
-            // 【核心修复】：获取昨天最后的快照作为跨天基准点
+            // 获取昨天最后的快照作为跨天基准点
             const yesterdaySnapshots = allData.filter(s => s.date !== currentSnapshot.date && s.time < currentSnapshot.time);
             const lastYesterdaySnapshot = yesterdaySnapshots.length > 0 ? yesterdaySnapshots[yesterdaySnapshots.length - 1] : null;
 
@@ -434,6 +440,10 @@
 
             const currentHourStr = currentSnapshot.time.split(' ')[1].substring(0, 2);
             const currentHourSnapshots = todaySnapshots.filter(s => s.time.split(' ')[1].substring(0, 2) === currentHourStr);
+
+            // 【新增】获取今天的 MM.DD 格式，用于日期高亮比对
+            const parts = currentSnapshot.time.split(' ')[0].split('-');
+            const todayMMDD = `${parts[1]}.${parts[2]}`;
 
             const tbody = document.querySelector('#dataTable tbody');
             let tbodyHtml = '';
@@ -474,9 +484,7 @@
                     else { hourDelta = '0'; }
                 }
 
-                // 【修复】：日增幅计算逻辑
-                // 1. 优先找昨天最后一条作为基准点（即今日0点数据）
-                // 2. 如果昨天没有数据，则使用今天第一条作为基准点
+                // 日增幅计算逻辑
                 let dayDelta = '0', dayClass = '';
                 let baselineRow = null;
                 
@@ -492,13 +500,16 @@
                     else if (diff < 0) { dayDelta = `${diff}`; dayClass = 'down-day'; }
                     else { dayDelta = '0'; dayClass = ''; }
                 } else {
-                    // 昨天没数据且今天只有一条记录（全新上榜），直接算总数
                     dayDelta = `+${row.count}`;
                     dayClass = 'up-day';
                 }
 
                 const weekday = getWeekday(row.announcement_date, currentSnapshot.time);
                 const dateDisplay = weekday ? `${row.announcement_date}<span class="weekday-text">${weekday}</span>` : row.announcement_date;
+
+                // 【新增】判断官宣日期是否是当天，如果是，添加高亮类名
+                const isToday = row.announcement_date === todayMMDD;
+                const dateCellClass = isToday ? 'date-cell today-date' : 'date-cell';
 
                 const trClass = isTarget ? 'class="muzhicheng-row"' : '';
                 
@@ -510,7 +521,7 @@
                                 <span class="sub-item ${rankClass}">${rankChange}</span>
                             </div>
                         </td>
-                        <td><span class="date-cell">${dateDisplay}</span></td>
+                        <td><span class="${dateCellClass}">${dateDisplay}</span></td>
                         <td class="col-brand-star">
                             <div class="merged-cell">
                                 <span class="brand-name">${row.brand}</span>
@@ -718,11 +729,4 @@
             return res;
         }
 
-        document.getElementById('searchInput').addEventListener('keypress', function (e) {
-            if (e.key === 'Enter') updateView();
-        });
-
-        loadData();
-    </script>
-</body>
-</html>
+        document.getElementById('searchInput
