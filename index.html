@@ -66,8 +66,23 @@ tr.muzhicheng-row .points-tag {
     border-color: #ff9a9e;
 }
 
+/* 【新增】：横幅总增幅的样式 */
+.recent-delta-header {
+    text-align: center;
+    margin-bottom: 10px;
+}
+.recent-delta-title-new {
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--primary);
+}
+.recent-delta-sub {
+    font-size: 12px;
+    color: #ff6b81;
+    margin-top: 4px;
+}
+
 .recent-delta-box{margin:0 auto 20px auto;max-width:400px;padding:15px 20px;background:#fffafb;border:1px dashed var(--primary);border-radius:8px}
-.recent-delta-title{font-size:14px;font-weight:bold;color:var(--primary);margin-bottom:10px;text-align:center}
 .recent-delta-table{width:100%;margin-bottom:0}
 .recent-delta-table th,.recent-delta-table td{padding:8px;font-size:13px;border:1px solid #ffd1dc;text-align:center}
 .recent-delta-table th{background-color:#ffe3e9;color:#d6336c}
@@ -127,13 +142,18 @@ tr.muzhicheng-row:hover{background-color:var(--highlight-bg)}
 <h1>星品观察台</h1>
 <div class="subtitle">实时数据与增幅对比看板</div>
 <div class="update-time" id="lastUpdateTime"><span class="loading-text">正在连接高速服务器，请稍候...</span></div>
+
 <div class="recent-delta-box">
-<div class="recent-delta-title">穆祉丞 · 最近5次更新</div>
-<table class="recent-delta-table" id="recentDeltaTable">
-<thead><tr><th>时间</th><th>心动总数</th><th>本轮增幅</th></tr></thead>
-<tbody><tr><td colspan="3" style="color:#999;">加载中...</td></tr></tbody>
-</table>
+    <div class="recent-delta-header">
+        <div class="recent-delta-title-new">近5次更新</div>
+        <div class="recent-delta-sub" id="currentHourTotalDelta">本小时总增幅 —</div>
+    </div>
+    <table class="recent-delta-table" id="recentDeltaTable">
+        <thead><tr><th>时间</th><th>心动总数</th><th>本轮增幅</th></tr></thead>
+        <tbody><tr><td colspan="3" style="color:#999;">加载中...</td></tr></tbody>
+    </table>
 </div>
+
 <div class="recent-delta-box">
 <div class="recent-delta-title">穆祉丞 · 每日涨幅 (近7天)</div>
 <table class="recent-delta-table" id="dailyDeltaTable">
@@ -273,7 +293,7 @@ function updateView(){
     const currTimeParts = currentSnapshot.time.split(' ')[1].split(':');
     const currHour = parseInt(currTimeParts[0], 10);
     
-    // 【核心修复】：强制寻找当前整点（例如 14 点的第一条数据作为基准）
+    // 寻找当前小时第一条记录作为基准
     let baselineSnapshot = null;
     for(let i=0; i<todaySnapshots.length; i++){
         const snap = todaySnapshots[i];
@@ -295,6 +315,8 @@ function updateView(){
             rankDiffMap[currRow.id] = prevRow.count - currRow.count;
         }
     }
+
+    let targetRowHtml = '';
 
     currentSnapshot.rows.forEach(row=>{
         if(keyword&&!row.brand.includes(keyword)&&!row.star.includes(keyword))return;
@@ -371,7 +393,7 @@ function updateView(){
             pointsHtml = `<div class="points-tag">+${pts}</div>`;
         }
         
-        tbodyHtml+=`<tr ${trClass}>
+        let currentRowHtml = `<tr ${trClass}>
             <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
             <td>
                 <span class="${dateCellClass}" style="display:block;">${row.announcement_date}</span>
@@ -384,6 +406,14 @@ function updateView(){
             </td>
             <td><div class="delta-group"><span class="hour-val ${hourClass}">${hourDelta}</span><span class="delta-divider">/</span><span class="day-val ${dayClass}">${dayDelta}</span></div></td>
         </tr>`;
+        
+        tbodyHtml += currentRowHtml;
+        
+        if (isTarget) {
+            // 如果是穆祉丞，把当小时增量提取出来，更新到头部
+            const displayDelta = hourDelta === '—' ? '+0' : (hourDelta.startsWith('+') ? hourDelta : `+${hourDelta}`);
+            document.getElementById('currentHourTotalDelta').textContent = `本小时总增幅 ${displayDelta}`;
+        }
     });
     tbody.innerHTML=tbodyHtml;
     drawCharts();
@@ -417,7 +447,6 @@ function drawCharts(){
         curr.rows.forEach(row=>{
             const star=row.star;
             if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            // 严格判断：只要这个小时还没有数据，才允许填入第一条
             if (hourlyTotalMap[star][axisHour] === undefined) {
                 hourlyTotalMap[star][axisHour]=row.count;
             }
