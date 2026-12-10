@@ -143,7 +143,6 @@ function safeParseInt(val) {
     return isNaN(parsed) ? 0 : parsed;
 }
 
-// 终极日期清洗器
 function parseDateStr(str) {
     if (!str) return null;
     let s = str.replace(/[^0-9]/g, ' ').trim().replace(/\s+/g, ' ');
@@ -278,7 +277,6 @@ function updateView(){
         }
     }
 
-    // 【新增需求】：计算和上一名的差值
     const sortedRows = [...currentSnapshot.rows].sort((a,b)=>a.rank - b.rank);
     const rankDiffMap = {};
     for(let i=0; i<sortedRows.length; i++){
@@ -336,11 +334,11 @@ function updateView(){
         const dateCellClass=isToday?'date-cell today-date':'date-cell';
         const trClass=isTarget?'class="muzhicheng-row"':'';
 
-        // 渲染差值
+        // 【极简显示】距上名差
         const diffVal = rankDiffMap[row.id];
         let diffDisplay = '';
         if (diffVal !== null && diffVal !== undefined) {
-            diffDisplay = `<div style="font-size:11px;color:#999;font-weight:normal;margin-top:2px;">(距上名差 ${diffVal.toLocaleString()})</div>`;
+            diffDisplay = `<div style="font-size:12px;color:#999;font-weight:normal;margin-top:2px;">-${diffVal.toLocaleString()}</div>`;
         }
         
         tbodyHtml+=`<tr ${trClass}>
@@ -377,16 +375,11 @@ function drawCharts(){
         const hour=parseInt(timeParts[0],10);
         const minute=parseInt(timeParts[1],10);
         
-        // 【核心修复】：确保 23 点和 24 点（0点）的数据准确落在对应的点上
         let axisHour = hour;
-        
-        // 修复整点归类（比如 24:00 算作 24 点，不再往前推）
         if (minute === 0) {
-            axisHour = hour; 
+            axisHour = hour - 1;
+            if (axisHour < 0) axisHour = 0;
         }
-        
-        // 防御超出 24 的点
-        if (axisHour > 24) axisHour = 24;
         
         curr.rows.forEach(row=>{
             const star=row.star;
@@ -397,20 +390,26 @@ function drawCharts(){
         });
     }
     
+    // 【核心修复】：将 0 点的数据，完美映射给昨天的 24 点
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
-        for(let h=0; h<=24; h++){
+        
+        // 24 点是 23 点到 24点(即0点)的增幅
+        if (hourlyTotalMap[star][0] !== undefined && hourlyTotalMap[star][23] !== undefined) {
+            let diff = hourlyTotalMap[star][0] - hourlyTotalMap[star][23];
+            hourlyDeltaMap[star][24] = diff >= 0 ? diff : 0;
+        } else {
+            hourlyDeltaMap[star][24] = null;
+        }
+
+        for(let h=1; h<=23; h++){
             if (hourlyTotalMap[star][h] !== undefined) {
-                if (h === 0) {
-                    hourlyDeltaMap[star][h] = null;
+                let prevCount = hourlyTotalMap[star][h-1];
+                if (prevCount !== undefined) {
+                    let diff = hourlyTotalMap[star][h] - prevCount;
+                    hourlyDeltaMap[star][h] = diff >= 0 ? diff : 0;
                 } else {
-                    let prevCount = hourlyTotalMap[star][h-1];
-                    if (prevCount !== undefined) {
-                        let diff = hourlyTotalMap[star][h] - prevCount;
-                        hourlyDeltaMap[star][h] = diff >= 0 ? diff : 0;
-                    } else {
-                        hourlyDeltaMap[star][h] = null; 
-                    }
+                    hourlyDeltaMap[star][h] = null;
                 }
             }
         }
