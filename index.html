@@ -71,16 +71,9 @@ td:first-child .merged-cell{
     gap:2px!important;
     justify-content:center!important;
 }
-/* 移动端隐藏排名列下面的默认横杠 '-'，让排版更干净 */
-td:first-child .sub-item {
-    display: none;
-}
-/* 只有当排名发生变化（比如 ↑2 或 ↓1）时，才显示第二行 */
+td:first-child .sub-item { display: none; }
 td:first-child .sub-item.rank-up,
-td:first-child .sub-item.rank-down {
-    display: block;
-    font-size: 10px;
-}
+td:first-child .sub-item.rank-down { display: block; font-size: 10px; }
 
 .brand-name{font-size:12px;text-align:center;word-break:break-all;line-height:1.2}
 .star-name{font-size:11px;display:block;text-align:center;margin-top:2px;}
@@ -214,7 +207,7 @@ function updateView(){
             hourClass = 'up-hour';
         }
         
-        // 3. 计算日增幅（修复：如果没有昨天的数据，基准直接为 0，日增幅=当前总数）
+        // 3. 计算日增幅
         let dayDelta='0',dayClass='';
         if(lastYesterdaySnapshot){
             const dayBaselineRow = lastYesterdaySnapshot.rows.find(r=>r.id===row.id);
@@ -224,11 +217,9 @@ function updateView(){
                 else if(diff<0){dayDelta=`${diff}`;dayClass='down-day'}
                 else{dayDelta='0';dayClass=''}
             } else {
-                // 昨天有这个条目，但今天总数是 0？或者昨天没这个条目（按 0 算）
                 dayDelta=`+${row.count}`;dayClass='up-day';
             }
         } else {
-            // 昨天压根没数据，直接用当前总数作为日增幅
             dayDelta=`+${row.count}`;dayClass='up-day';
         }
         
@@ -254,7 +245,8 @@ function drawCharts(){
     const selectedDate=document.getElementById('datePicker').value;
     if(!selectedDate)return;
     const keyword=document.getElementById('searchInput').value.trim();
-    const timeX=Array.from({length:24},(_,i)=>i.toString());
+    // 时间轴改为 0-24，共 25 个点
+    const timeX=Array.from({length:25},(_,i)=>i.toString());
     const hourlyDeltaMap={},hourlyTotalMap={};
     const daySnapshots=allData.filter(s=>s.date===selectedDate);
     if(daySnapshots.length<1){
@@ -262,7 +254,6 @@ function drawCharts(){
         myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return
     }
     
-    // 图表逻辑：直接取每小时最后一个快照的总数
     for(let i=0;i<daySnapshots.length;i++){
         const curr=daySnapshots[i];
         const timeParts=curr.time.split(' ')[1].split(':');
@@ -270,7 +261,6 @@ function drawCharts(){
         const minute=parseInt(timeParts[1],10);
         
         let axisHour = hour;
-        // 只有整点抓取的，才算作上一个小时的最终值。比如 12:00 算作 11点 的最终值
         if (minute === 0) {
             axisHour = hour - 1;
             if (axisHour < 0) axisHour = 0;
@@ -286,7 +276,7 @@ function drawCharts(){
     // 计算图表增量（用当前小时的总数 - 上一个小时的总数）
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
-        for(let h=0; h<24; h++){
+        for(let h=0; h<=24; h++){
             if (hourlyTotalMap[star][h] !== undefined) {
                 if (h === 0) {
                     hourlyDeltaMap[star][h] = 0;
@@ -295,7 +285,7 @@ function drawCharts(){
                     if (prevCount !== undefined) {
                         hourlyDeltaMap[star][h] = hourlyTotalMap[star][h] - prevCount;
                     } else {
-                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h]; // 缺少上一小时数据则全算新增
+                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h];
                     }
                 }
             }
@@ -303,8 +293,8 @@ function drawCharts(){
     }
 
     const totalSeriesMapArr={},deltaSeriesMapArr={};
-    for(let star in hourlyTotalMap)totalSeriesMapArr[star]=Array.from({length:24},(_,i)=>hourlyTotalMap[star][i]!==undefined?hourlyTotalMap[star][i]:null);
-    for(let star in hourlyDeltaMap)deltaSeriesMapArr[star]=Array.from({length:24},(_,i)=>hourlyDeltaMap[star][i]!==undefined?hourlyDeltaMap[star][i]:null);
+    for(let star in hourlyTotalMap)totalSeriesMapArr[star]=Array.from({length:25},(_,i)=>hourlyTotalMap[star][i]!==undefined?hourlyTotalMap[star][i]:null);
+    for(let star in hourlyDeltaMap)deltaSeriesMapArr[star]=Array.from({length:25},(_,i)=>hourlyDeltaMap[star][i]!==undefined?hourlyDeltaMap[star][i]:null);
     
     const highlightStar=keyword&&keyword!=='穆祉丞'?Object.keys(totalSeriesMapArr).find(s=>s.includes(keyword)):'穆祉丞';
     const deltaSeries=[];
@@ -335,7 +325,10 @@ function drawCharts(){
     totalChart.setOption({title:{text:'心动总数曲线',left:'center',textStyle:{fontSize:16,color:'#666'}},tooltip:{trigger:'axis',formatter:tooltipFormatter},grid:{left:'3%',right:'4%',top:'15%',bottom:'3%',containLabel:true},xAxis:{type:'category',data:timeX,boundaryGap:false,axisLine:{lineStyle:{color:'#ff9a9e'}}},yAxis:{type:'value',splitLine:{lineStyle:{color:'#ffe3e9'}}},series:totalSeries},true)
 }
 
-function createLineOption(starName,data,isMain){return isMain?{name:starName,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:8,z:10,connectNulls:true,lineStyle:{color:'#ff6b81',width:4},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:true,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:true,lineStyle:{color:'#e0e0e0',width:1}}}
+function createLineOption(starName,data,isMain){
+    // 核心修改：将主线的宽度从 4 调整为 2，并略微缩小 symbolSize 显得更精致
+    return isMain?{name:starName,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:6,z:10,connectNulls:true,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:true,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:true,lineStyle:{color:'#e0e0e0',width:1}}
+}
 function tooltipFormatter(params){if(!params||params.length===0)return'';let res=params[0].name+'点<br/>';params.sort((a,b)=>{if(a.seriesName.includes('穆祉丞'))return-1;if(b.seriesName.includes('穆祉丞'))return 1;return(b.value||-999999)-(a.value||-999999)});for(let i=0;i<Math.min(params.length,10);i++){const p=params[i];if(p.value!==null&&p.value!==undefined){let isMain=p.seriesName.includes('穆祉丞')||(document.getElementById('searchInput').value.trim()&&p.seriesName.includes(document.getElementById('searchInput').value.trim()));let color=isMain?'#ff6b81':'#999',weight=isMain?'bold':'normal';res+=`<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span><span style="color:${color};font-weight:${weight}">${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`}}return res}
 document.getElementById('searchInput').addEventListener('keypress',function(e){if(e.key==='Enter')updateView()});
 loadData();
