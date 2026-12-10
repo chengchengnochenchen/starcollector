@@ -49,15 +49,15 @@ tr:hover{background-color:#fff5f7}
 .date-cell.today-date{color:#ff6b81;font-weight:bold;text-shadow:0 0 2px rgba(255,107,129,.3)}
 .weekday-text{color:#999;font-size:13px;margin-left:4px}
 
-/* ====== 新增：积分小标签样式 ====== */
+/* ====== 新增：极简积分小标签样式 ====== */
 .points-tag {
     display: inline-block;
     margin-top: 4px;
-    padding: 2px 6px;
+    padding: 1px 6px;
     background-color: #fff0f5;
     color: #ff6b81;
     font-size: 11px;
-    border-radius: 10px;
+    border-radius: 8px;
     border: 1px solid #ffd1dc;
     font-weight: normal;
 }
@@ -77,12 +77,20 @@ tr.muzhicheng-row .points-tag {
 .chart-control{display:flex;justify-content:center;align-items:center;margin-top:20px;gap:10px}
 input[type="date"]{padding:8px 12px;border:1px solid var(--secondary);border-radius:6px;font-size:14px;outline:none;color:#333;background:#fff;font-family:inherit;cursor:pointer}
 
-/* ================= 移动端适配 ================= */
+/* ================= 移动端极致适配 ================= */
 @media(max-width:768px){
-.container{padding:10px}
+.container{padding:10px 5px}
+h1{font-size:20px;margin-top:10px}
+.subtitle,.update-time{font-size:12px}
+.recent-delta-box{padding:10px 5px}
+.recent-delta-table th,.recent-delta-table td{font-size:11px;padding:6px 2px}
+.filter-box input[type="text"]{width:160px;font-size:13px}
+.filter-box button{font-size:13px;padding:8px 12px}
+
+/* 表格移动端瘦身 */
 th{font-size:11px!important;padding:8px 2px;white-space:nowrap;font-weight:bold}
 td{padding:8px 2px}
-.col-brand-star{padding-left:4px;padding-right:4px}
+.col-brand-star{padding-left:2px;padding-right:2px}
 .col-brand-star .merged-cell,
 td:first-child .merged-cell{
     flex-direction:column!important;
@@ -97,16 +105,20 @@ td:first-child .sub-item.rank-down { display: block; font-size: 10px; margin-top
 .brand-name{font-size:12px;text-align:center;word-break:break-all;line-height:1.2}
 .star-name{font-size:11px;display:block;text-align:center;margin-top:2px;}
 .star-name::before{display:none}
+
+/* 移动端行内对齐 */
 .merged-cell span,.delta-group span,td{white-space:nowrap}
-.count-value{font-size:12px;min-width:auto;text-align:center}
+.count-value{font-size:13px;min-width:auto;text-align:center}
+
+/* 极简积分标签在移动端的微调 */
+.points-tag { font-size: 10px; padding: 0px 4px; margin-top: 2px; border-radius: 6px; }
+.diff-text { font-size: 10px !important; margin-top: 1px !important; color: #bbb !important; }
+
 .delta-group{display:flex;flex-direction:column;gap:2px;font-size:11px;align-items:center}
 .delta-divider{display:none}
 .delta-group span:nth-child(1)::before{content:"时 ";color:#999;font-size:10px;font-weight:normal}
 .delta-group span:nth-child(3)::before{content:"日 ";color:#999;font-size:10px;font-weight:normal}
-.date-cell,.weekday-text{font-size:11px}
-.weekday-text{margin-left:0;display:block}
-.recent-delta-table th,.recent-delta-table td{font-size:12px;padding:6px 2px}
-.recent-delta-box{padding:10px;max-width:100%}
+.date-cell{font-size:11px}
 tr:hover{background-color:transparent}
 tr.muzhicheng-row:hover{background-color:var(--highlight-bg)}
 }
@@ -356,11 +368,12 @@ function updateView(){
 
         const diffVal = rankDiffMap[row.id];
         let diffDisplay = '';
+        // 字体变小，颜色变浅
         if (diffVal !== null && diffVal !== undefined) {
-            diffDisplay = `<div style="font-size:12px;color:#999;font-weight:normal;margin-top:2px;">-${diffVal.toLocaleString()}</div>`;
+            diffDisplay = `<div class="diff-text" style="font-size:11px; color:#aaa; font-weight:normal; margin-top:2px;">-${diffVal.toLocaleString()}</div>`;
         }
         
-        // ================= 新增：计算每日打卡积分 =================
+        // 极简积分
         let pts = 0;
         if (row.announcement_date && row.announcement_date.includes('.')) {
             const annParts = row.announcement_date.split('.');
@@ -369,11 +382,10 @@ function updateView(){
                 const annD = parseInt(annParts[1], 10);
                 const currM = parseInt(parts[1], 10);
                 const currD = parseInt(parts[2], 10);
-                // 计算相差天数
                 const d1 = new Date(2000, annM - 1, annD);
                 const d2 = new Date(2000, currM - 1, currD);
                 const dayDiff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
-                const dayIndex = dayDiff + 1; // 第几天
+                const dayIndex = dayDiff + 1; 
                 
                 if (dayIndex === 1 || dayIndex === 2 || dayIndex === 3) pts = 1;
                 else if (dayIndex === 4 || dayIndex === 5 || dayIndex === 6) pts = 2;
@@ -383,9 +395,8 @@ function updateView(){
         
         let pointsHtml = '';
         if (pts > 0) {
-            pointsHtml = `<div class="points-tag">今日心动值 +${pts}</div>`;
+            pointsHtml = `<div class="points-tag">+${pts}</div>`;
         }
-        // ========================================================
         
         tbodyHtml+=`<tr ${trClass}>
             <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
@@ -426,7 +437,6 @@ function drawCharts(){
         const timeParts=curr.time.split(' ')[1].split(':');
         const hour=parseInt(timeParts[0],10);
         
-        // 直接按小时归类，彻底解决 23 点丢失问题
         let axisHour = hour;
         if (axisHour > 23) axisHour = 23; 
         
@@ -439,7 +449,6 @@ function drawCharts(){
         });
     }
     
-    // 【核心修复】：把下一天（今天）0 点的数据，直接嫁接给上一天（昨天）的 24 点
     if (firstNextDaySnapshot) {
         firstNextDaySnapshot.rows.forEach(row=>{
             const star=row.star;
