@@ -149,7 +149,7 @@ function updateView(){
     const currentSnapshot=allData[allData.length-1];
     const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
     
-    // 严格寻找昨天（历史）最后一条数据作为日增幅基准
+    // 历史数据兜底
     const yesterdaySnapshots=allData.filter(s=>s.date!==currentSnapshot.date&&s.time<currentSnapshot.time);
     const lastYesterdaySnapshot=yesterdaySnapshots.length>0?yesterdaySnapshots[yesterdaySnapshots.length-1]:null;
     const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
@@ -160,21 +160,42 @@ function updateView(){
     const tbody=document.querySelector('#dataTable tbody');
     let tbodyHtml='';
     
-    // 寻找上一小时的基准快照（严格限制，如果上一小时没数据，则不存在基准）
-    const currentTimeStr = currentSnapshot.time.split(' ')[1];
-    const currentHour = parseInt(currentTimeStr.split(':')[0], 10);
+    // ============ 核心修复：完全使用图表的归点逻辑 ============
+    const currTimeParts = currentSnapshot.time.split(' ')[1].split(':');
+    const currHour = parseInt(currTimeParts[0], 10);
+    const currMinute = parseInt(currTimeParts[1], 10);
+    
+    // 1. 算出当前数据属于图表的哪个“时段（小时）”
+    let targetAxisHour = currHour;
+    if (currMinute === 0) {
+        targetAxisHour = currHour - 1;
+        if (targetAxisHour < 0) targetAxisHour = 0;
+    }
+    // 2. 上一个时段是
+    const prevAxisHour = targetAxisHour - 1;
 
     let baselineSnapshot = null;
-    if (currentHour > 0) {
-        const prevHourSnaps = todaySnapshots.filter(s => {
-            const h = parseInt(s.time.split(' ')[1].split(':')[0], 10);
-            return h === currentHour - 1;
-        });
-        if (prevHourSnaps.length > 0) {
-            baselineSnapshot = prevHourSnaps[prevHourSnaps.length - 1];
+    if (prevAxisHour >= 0) {
+        // 3. 在历史数据中，倒序寻找属于“上一个时段”的数据快照
+        for (let i = todaySnapshots.length - 2; i >= 0; i--) {
+            const snap = todaySnapshots[i];
+            const snapTimeParts = snap.time.split(' ')[1].split(':');
+            const snapHour = parseInt(snapTimeParts[0], 10);
+            const snapMinute = parseInt(snapTimeParts[1], 10);
+            
+            let snapAxisHour = snapHour;
+            if (snapMinute === 0) {
+                snapAxisHour = snapHour - 1;
+                if (snapAxisHour < 0) snapAxisHour = 0;
+            }
+            
+            if (snapAxisHour === prevAxisHour) {
+                baselineSnapshot = snap;
+                break; // 找到了这个时段的数据
+            }
         }
     }
-    // 【修复】：绝对不使用 todayStart 兜底，避免因为漏抓而导致“一小时暴增几万”
+    // ========================================================
 
     currentSnapshot.rows.forEach(row=>{
         if(keyword&&!row.brand.includes(keyword)&&!row.star.includes(keyword))return;
@@ -189,7 +210,7 @@ function updateView(){
             }
         }
         
-        // 计算时增幅
+        // 计算时增幅 (严格按图表时段逻辑相减)
         let hourDelta='—',hourClass='';
         if (baselineSnapshot) {
             const bRow = baselineSnapshot.rows.find(r => r.id === row.id);
@@ -199,14 +220,11 @@ function updateView(){
                 else if (diff < 0) { hourDelta = `${diff}`; hourClass = 'down-hour'; }
                 else { hourDelta = '0'; }
             }
-        } else {
-            hourDelta = `—`; // 没找到上一小时的数据，显示横杠
         }
         
-        // 计算日增幅
+        // 计算日增幅 (对比昨天最后一次总数)
         let dayDelta='—',dayClass='';
         if(lastYesterdaySnapshot){
-            // 如果有跨天历史数据，严格对比
             const dayBaselineRow = lastYesterdaySnapshot.rows.find(r=>r.id===row.id);
             if(dayBaselineRow){
                 const diff=row.count - dayBaselineRow.count;
@@ -217,7 +235,7 @@ function updateView(){
                 dayDelta=`+${row.count}`;dayClass='up-day';
             }
         } else {
-            // 如果是库里的第一天数据，当日增量等于当前总数（这是合理的）
+            // 如果是库里第一天，就显示当前总数为日增量
             dayDelta=`+${row.count}`;dayClass='up-day';
         }
         
@@ -279,14 +297,11 @@ function drawCharts(){
                 if (h === 0) {
                     hourlyDeltaMap[star][h] = 0;
                 } else {
-                    // 【修复】：严格判断上一小时是否有数据。如果没有数据，则产生断点(null)，而不是直接赋值全量
                     const prevCount = hourlyTotalMap[star][h-1];
                     if (prevCount !== undefined) {
                         let diff = hourlyTotalMap[star][h] - prevCount;
-                        // 防御性处理：若因清榜或异常导致变负，由于没有抓取中间数据无法计算，置为 null 断开
                         hourlyDeltaMap[star][h] = diff >= 0 ? diff : null;
                     } else {
-                        // 上一小时没数据（抓取断层），无法计算增量
                         hourlyDeltaMap[star][h] = null;
                     }
                 }
@@ -328,7 +343,6 @@ function drawCharts(){
 }
 
 function createLineOption(starName,data,isMain){
-    // 粉色线条变细
     return isMain?{name:starName,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:6,z:10,connectNulls:true,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:true,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:true,lineStyle:{color:'#e0e0e0',width:1}}
 }
 function tooltipFormatter(params){if(!params||params.length===0)return'';let res=params[0].name+'点<br/>';params.sort((a,b)=>{if(a.seriesName.includes('穆祉丞'))return-1;if(b.seriesName.includes('穆祉丞'))return 1;return(b.value||-999999)-(a.value||-999999)});for(let i=0;i<Math.min(params.length,10);i++){const p=params[i];if(p.value!==null&&p.value!==undefined){let isMain=p.seriesName.includes('穆祉丞')||(document.getElementById('searchInput').value.trim()&&p.seriesName.includes(document.getElementById('searchInput').value.trim()));let color=isMain?'#ff6b81':'#999',weight=isMain?'bold':'normal';res+=`<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span><span style="color:${color};font-weight:${weight}">${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`}}return res}
