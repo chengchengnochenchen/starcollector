@@ -137,37 +137,35 @@ window.addEventListener('resize',generateWatermark);generateWatermark();
 let allData=[],snapshotsMap={};let myChart=echarts.init(document.getElementById('chart'));let totalChart=echarts.init(document.getElementById('totalChart'));
 window.addEventListener('resize',()=>{myChart.resize();totalChart.resize()});
 
+// 容错解析数字
 function safeParseInt(val) {
     if (!val) return 0;
     const parsed = parseInt(val.toString().replace(/,/g, '').replace(/\+/g, '').trim(), 10);
     return isNaN(parsed) ? 0 : parsed;
 }
 
+// 【核心修复】：极其暴力的正则清洗日期
 function parseDateStr(str) {
     if (!str) return null;
-    let clean = str.replace(/\//g, '-').trim();
-    let parts = clean.split(/\s+/);
-    let datePart = parts[0];
-    let timePart = parts[1] || '00:00:00';
-    
-    let dParts = datePart.split('-');
-    if (dParts.length === 3) {
-        let year = dParts[0];
-        let month = dParts[1].padStart(2, '0');
-        let day = dParts[2].padStart(2, '0');
-        datePart = `${year}-${month}-${day}`;
-    }
-    
-    let tParts = timePart.split(':');
-    let hour = (tParts[0] || '00').padStart(2, '0');
-    let minute = (tParts[1] || '00').padStart(2, '0');
-    let second = (tParts[2] || '00').padStart(2, '0');
-    
-    // 【核心修复】：如果抓取了 24:00，强行转为 00:00 保证不崩
-    if (hour === '24') hour = '00';
-    timePart = `${hour}:${minute}:${second}`;
+    // 把所有不是数字的地方统一替换为空格（剥离斜杠、横杠、冒号等）
+    let s = str.replace(/[^0-9]/g, ' ').trim().replace(/\s+/g, ' ');
+    let parts = s.split(' ');
+    if (parts.length < 3) return null;
 
-    let finalStr = `${datePart}T${timePart}`;
+    let year = parts[0];
+    let month = (parts[1] || '1').padStart(2, '0');
+    let day = (parts[2] || '1').padStart(2, '0');
+    let hour = (parts[3] || '0').padStart(2, '0');
+    let minute = (parts[4] || '0').padStart(2, '0');
+    let second = (parts[5] || '0').padStart(2, '0');
+
+    // 兼容 24:00 的情况
+    if (hour === '24') {
+        hour = '00';
+        day = String(parseInt(day, 10) + 1).padStart(2, '0');
+    }
+
+    let finalStr = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
     let d = new Date(finalStr);
     return isNaN(d.getTime()) ? null : d;
 }
@@ -360,13 +358,12 @@ function drawCharts(){
         const minute=parseInt(timeParts[1],10);
         
         let axisHour = hour;
-        // 修正 24 点的逻辑
-        if (axisHour === 24) axisHour = 23;
-        
         if (minute === 0) {
             axisHour = hour - 1;
             if (axisHour < 0) axisHour = 0;
         }
+        // 修正 24 点
+        if (axisHour === 24) axisHour = 23;
         
         curr.rows.forEach(row=>{
             const star=row.star;
@@ -377,25 +374,21 @@ function drawCharts(){
         });
     }
     
+    // 【核心修复】：完美处理增量，绝不把绝对总数当成突然断崖的增幅
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         for(let h=0; h<=24; h++){
             if (hourlyTotalMap[star][h] !== undefined) {
                 if (h === 0) {
-                    hourlyDeltaMap[star][h] = 0;
+                    hourlyDeltaMap[star][h] = null; // 0点没有前置，不画点
                 } else {
                     let prevCount = hourlyTotalMap[star][h-1];
-                    let lookback = h - 1;
-                    while (prevCount === undefined && lookback >= 0) {
-                        prevCount = hourlyTotalMap[star][lookback];
-                        lookback--;
-                    }
-                    
                     if (prevCount !== undefined) {
                         let diff = hourlyTotalMap[star][h] - prevCount;
                         hourlyDeltaMap[star][h] = diff >= 0 ? diff : 0;
                     } else {
-                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h];
+                        // 如果上一小时没数据（比如刚建库的第一天中间才开始抓），不要画绝对值，直接断开
+                        hourlyDeltaMap[star][h] = null; 
                     }
                 }
             }
@@ -460,8 +453,8 @@ function drawCharts(){
     },true);
 }
 
+// 【核心修改】：将 smooth 设为 false，让折线变得有棱有角
 function createLineOption(starName,data,isMain){
-    // 折线效果（smooth: false）
     return isMain?{name:starName,type:'line',data:data,smooth:false,symbol:'circle',symbolSize:6,z:10,connectNulls:false,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:false,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:false,lineStyle:{color:'#e0e0e0',width:1}}
 }
 
