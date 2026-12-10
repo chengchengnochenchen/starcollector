@@ -365,14 +365,14 @@ function drawCharts(){
         curr.rows.forEach(row=>{
             const star=row.star;
             if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            // 【修复】：如果同小时内多次采集，保留最大的数据，防止下跌
+            // 保留同小时内最大的数据，防止数据倒退
             if (hourlyTotalMap[star][axisHour] === undefined || row.count > hourlyTotalMap[star][axisHour]) {
                 hourlyTotalMap[star][axisHour]=row.count;
             }
         });
     }
     
-    // 计算增幅
+    // 计算增幅，遇到空档期向前追溯，无基准则设为当前值
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         for(let h=0; h<=24; h++){
@@ -389,7 +389,7 @@ function drawCharts(){
                     
                     if (prevCount !== undefined) {
                         let diff = hourlyTotalMap[star][h] - prevCount;
-                        hourlyDeltaMap[star][h] = diff >= 0 ? diff : 0; // 防止倒退
+                        hourlyDeltaMap[star][h] = diff >= 0 ? diff : 0;
                     } else {
                         hourlyDeltaMap[star][h] = hourlyTotalMap[star][h];
                     }
@@ -447,8 +447,8 @@ function drawCharts(){
     },true);
 }
 
-// 【核心修复】：将 connectNulls 设为 false，保证没数据的小时绝对不会无中生有连线过去，也不会画出多余的粉点
 function createLineOption(starName,data,isMain){
+    // 强行关闭 connectNulls，确保没数据时绝对不在图上画点和连线
     return isMain?{name:starName,type:'line',data:data,smooth:true,symbol:'circle',symbolSize:6,z:10,connectNulls:false,lineStyle:{color:'#ff6b81',width:2},itemStyle:{color:'#ff6b81'},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,107,129,.4)'},{offset:1,color:'rgba(255,154,158,.05)'}])}}:{name:starName,type:'line',data:data,smooth:true,showSymbol:true,symbol:'circle',symbolSize:3,itemStyle:{color:'#d0d0d0'},connectNulls:false,lineStyle:{color:'#e0e0e0',width:1}}
 }
 
@@ -461,4 +461,31 @@ function tooltipFormatter(params, chartType){
     
     validParams.sort((a,b)=>{
         const aIsTarget = a.seriesName.includes('穆祉丞') || (keyword && a.seriesName.includes(keyword));
-        const bIsTarget = b.seriesName
+        const bIsTarget = b.seriesName.includes('穆祉丞') || (keyword && b.seriesName.includes(keyword));
+        if(aIsTarget && !bIsTarget) return -1;
+        if(!aIsTarget && bIsTarget) return 1;
+        return (b.value || 0) - (a.value || 0);
+    });
+
+    for(let i=0;i<Math.min(validParams.length, 10);i++){
+        const p = validParams[i];
+        let isMain = p.seriesName.includes('穆祉丞') || (keyword && p.seriesName.includes(keyword));
+        let color = isMain ? '#ff6b81' : '#999';
+        let weight = isMain ? 'bold' : 'normal';
+        
+        let rankPrefix = '';
+        if (chartType === 'total') {
+            rankPrefix = (i + 1) + '. ';
+        }
+        
+        res += `<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span>`;
+        res += `<span style="color:${color};font-weight:${weight}">${rankPrefix}${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`;
+    }
+    return res;
+}
+
+document.getElementById('searchInput').addEventListener('keypress',function(e){if(e.key==='Enter')updateView()});
+loadData();
+</script>
+</body>
+</html>
