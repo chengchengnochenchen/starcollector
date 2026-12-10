@@ -368,7 +368,6 @@ function drawCharts(){
         myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return;
     }
     
-    // 寻找下一天的第一条数据（0点）
     const nextDaySnapshots = allData.filter(s => s.date > selectedDate);
     const firstNextDaySnapshot = nextDaySnapshots.length > 0 ? nextDaySnapshots[0] : null;
 
@@ -376,14 +375,10 @@ function drawCharts(){
         const curr=daySnapshots[i];
         const timeParts=curr.time.split(' ')[1].split(':');
         const hour=parseInt(timeParts[0],10);
-        const minute=parseInt(timeParts[1],10);
         
-        // 保留原有归类逻辑，整点归前一小时
+        // 直接按小时归类，彻底解决 23 点丢失问题
         let axisHour = hour;
-        if (minute === 0) {
-            axisHour = hour - 1;
-            if (axisHour < 0) axisHour = 0;
-        }
+        if (axisHour > 23) axisHour = 23; 
         
         curr.rows.forEach(row=>{
             const star=row.star;
@@ -403,11 +398,9 @@ function drawCharts(){
         });
     }
 
-    // 计算增量
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         
-        // 强行处理 0 点（今天的开局）。如果有 0 点数据，不管有没有对比基准，直接设为 0
         if (hourlyTotalMap[star][0] !== undefined) {
             hourlyDeltaMap[star][0] = 0;
         }
