@@ -48,6 +48,26 @@ tr:hover{background-color:#fff5f7}
 .date-cell{color:#d6336c}
 .date-cell.today-date{color:#ff6b81;font-weight:bold;text-shadow:0 0 2px rgba(255,107,129,.3)}
 .weekday-text{color:#999;font-size:13px;margin-left:4px}
+
+/* ====== 新增：积分小标签样式 ====== */
+.points-tag {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 2px 6px;
+    background-color: #fff0f5;
+    color: #ff6b81;
+    font-size: 11px;
+    border-radius: 10px;
+    border: 1px solid #ffd1dc;
+    font-weight: normal;
+}
+tr.muzhicheng-row .points-tag {
+    background-color: #ff9a9e;
+    color: #fff;
+    border-color: #ff9a9e;
+}
+/* ================================= */
+
 .recent-delta-box{margin:0 auto 20px auto;max-width:400px;padding:15px 20px;background:#fffafb;border:1px dashed var(--primary);border-radius:8px}
 .recent-delta-title{font-size:14px;font-weight:bold;color:var(--primary);margin-bottom:10px;text-align:center}
 .recent-delta-table{width:100%;margin-bottom:0}
@@ -340,9 +360,39 @@ function updateView(){
             diffDisplay = `<div style="font-size:12px;color:#999;font-weight:normal;margin-top:2px;">-${diffVal.toLocaleString()}</div>`;
         }
         
+        // ================= 新增：计算每日打卡积分 =================
+        let pts = 0;
+        if (row.announcement_date && row.announcement_date.includes('.')) {
+            const annParts = row.announcement_date.split('.');
+            if (annParts.length === 2) {
+                const annM = parseInt(annParts[0], 10);
+                const annD = parseInt(annParts[1], 10);
+                const currM = parseInt(parts[1], 10);
+                const currD = parseInt(parts[2], 10);
+                // 计算相差天数
+                const d1 = new Date(2000, annM - 1, annD);
+                const d2 = new Date(2000, currM - 1, currD);
+                const dayDiff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+                const dayIndex = dayDiff + 1; // 第几天
+                
+                if (dayIndex === 1 || dayIndex === 2 || dayIndex === 3) pts = 1;
+                else if (dayIndex === 4 || dayIndex === 5 || dayIndex === 6) pts = 2;
+                else if (dayIndex === 7) pts = 3;
+            }
+        }
+        
+        let pointsHtml = '';
+        if (pts > 0) {
+            pointsHtml = `<div class="points-tag">今日心动值 +${pts}</div>`;
+        }
+        // ========================================================
+        
         tbodyHtml+=`<tr ${trClass}>
             <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
-            <td><span class="${dateCellClass}">${dateDisplay}</span></td>
+            <td>
+                <span class="${dateCellClass}" style="display:block;">${row.announcement_date}</span>
+                ${pointsHtml}
+            </td>
             <td class="col-brand-star"><div class="merged-cell"><span class="brand-name">${row.brand}</span><span class="star-name">${row.star}</span></div></td>
             <td>
                 <span class="count-value">${row.count.toLocaleString()}</span>
