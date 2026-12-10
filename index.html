@@ -58,7 +58,7 @@
         th { background-color: var(--primary); color: white; font-weight: normal; font-size: 14px; text-align: center !important; padding: 12px 8px; border: 1px solid #ffd1dc; }
         td { border: 1px solid #ffd1dc; padding: 12px 8px; }
         
-        /* ===== 数字对齐优化 ===== */
+        /* 等宽数字 */
         td, .count-value, .delta-group {
             font-variant-numeric: tabular-nums;
             font-feature-settings: "tnum";
@@ -105,8 +105,26 @@
         .up-day { color: #ff6b81; font-weight: bold; }
         .down-day { color: #ff6b81; opacity: 0.7; font-weight: bold; }
         
-        .delta-group { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 4px; font-size: 14px; font-weight: bold; }
-        .delta-divider { color: #ffd1dc; margin: 0 2px; font-weight: normal; font-size: 13px; }
+        /* ===== 修复：使用 Grid 布局完美对齐涨幅 ===== */
+        .delta-group { 
+            display: inline-grid; 
+            grid-template-columns: 70px 20px 70px; /* 左右两列定宽，中间留出分割线空间 */
+            align-items: center; 
+            font-size: 14px; 
+            font-weight: bold;
+        }
+        .delta-group .hour-val {
+            text-align: right;
+        }
+        .delta-group .day-val {
+            text-align: left;
+        }
+        .delta-divider { 
+            color: #ffd1dc; 
+            font-weight: normal; 
+            font-size: 13px; 
+            text-align: center;
+        }
 
         .date-cell { color: #d6336c; }
         .weekday-text { color: #999; font-size: 13px; margin-left: 4px; }
@@ -158,7 +176,8 @@
             
             .count-value { font-size: 12px; min-width: auto; text-align: center; }
             
-            .delta-group { flex-direction: column; gap: 2px; font-size: 11px; align-items: center; }
+            /* 移动端上下排列，不再使用 Grid */
+            .delta-group { display: flex; flex-direction: column; gap: 2px; font-size: 11px; align-items: center; }
             .delta-divider { display: none; }
             
             .delta-group span:nth-child(1)::before { content: "时 "; color: #999; font-size: 10px; font-weight: normal; }
@@ -352,7 +371,6 @@
             tbody.innerHTML = '';
             
             let recentRecords = [];
-            // 倒序遍历，取最近5条，最新的在前
             for (let i = allData.length - 1; i >= 0; i--) {
                 const snap = allData[i];
                 const row = snap.rows.find(r => r.star.includes('穆祉丞'));
@@ -371,7 +389,6 @@
                 return;
             }
 
-            // 不再 reverse，直接渲染
             let html = '';
             recentRecords.forEach(rec => {
                 let deltaStr = '—';
@@ -403,16 +420,13 @@
             const keyword = document.getElementById('searchInput').value.trim();
             const currentSnapshot = allData[allData.length - 1];
             
-            // 获取今天的所有快照，用于计算本日增幅
             const todaySnapshots = allData.filter(s => s.date === currentSnapshot.date);
             const todayStart = todaySnapshots.length > 0 ? todaySnapshots[0] : null;
 
-            // 获取上一个快照，用于计算排名变化
             const prevSnapshot = allData.length > 1 ? allData[allData.length - 2] : null;
             
             document.getElementById('lastUpdateTime').textContent = `最新采集时间：${currentSnapshot.time}`;
 
-            // 获取当前小时（比如 16:58，就取 16）。计算本小时内的所有抓取记录。
             const currentHourStr = currentSnapshot.time.split(' ')[1].substring(0, 2);
             const currentHourSnapshots = todaySnapshots.filter(s => s.time.split(' ')[1].substring(0, 2) === currentHourStr);
 
@@ -433,7 +447,6 @@
                     }
                 }
 
-                // 累加本小时内的所有涨幅（时增幅）
                 let hourDelta = '—', hourClass = '';
                 let hourSum = null;
                 if (currentHourSnapshots.length > 0) {
@@ -455,7 +468,6 @@
                     else { hourDelta = '0'; }
                 }
 
-                // 本日增幅直接取最新的累计即可
                 let dayDelta = '—', dayClass = '';
                 if (todayStart) {
                     const startRow = todayStart.rows.find(r => r.id === row.id);
@@ -492,9 +504,9 @@
                         </td>
                         <td>
                             <div class="delta-group">
-                                <span class="${hourClass}">${hourDelta}</span>
+                                <span class="hour-val ${hourClass}">${hourDelta}</span>
                                 <span class="delta-divider">/</span>
-                                <span class="${dayClass}">${dayDelta}</span>
+                                <span class="day-val ${dayClass}">${dayDelta}</span>
                             </div>
                         </td>
                     </tr>
@@ -526,7 +538,6 @@
                 return;
             }
 
-            // 1. 寻找前一天的最后一次快照（仅最后一次，且如果是23:xx或24:xx，将其作为0点的起点）
             const selectedDateObj = new Date(selectedDate.replace(/-/g, '/'));
             const prevDateObj = new Date(selectedDateObj.getTime() - 86400000);
             const prevDateStr = `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, '0')}-${String(prevDateObj.getDate()).padStart(2, '0')}`;
@@ -537,7 +548,6 @@
                 lastPrevDaySnapshot = prevDaySnapshots[prevDaySnapshots.length - 1];
             }
 
-            // 如果前一天的尾数据在22点之后，将其映射到0点，且增幅为0
             if (lastPrevDaySnapshot) {
                 const prevHour = parseInt(lastPrevDaySnapshot.time.split(' ')[1].substring(0, 2), 10);
                 if (prevHour >= 22) {
@@ -547,12 +557,11 @@
                         if (!hourlyDeltaMap[star]) hourlyDeltaMap[star] = {};
                         
                         hourlyTotalMap[star][0] = row.count;
-                        hourlyDeltaMap[star][0] = 0; // 起点增幅强制为0
+                        hourlyDeltaMap[star][0] = 0;
                     });
                 }
             }
 
-            // 2. 遍历当天数据
             for (let i = 0; i < daySnapshots.length; i++) {
                 const curr = daySnapshots[i];
                 const timeParts = curr.time.split(' ')[1].split(':');
@@ -563,7 +572,7 @@
                 if (minute >= 30) {
                     axisHour = hour + 1;
                 }
-                if (axisHour === 24) axisHour = 24; // 跨到24点
+                if (axisHour === 24) axisHour = 24;
 
                 curr.rows.forEach(row => {
                     const star = row.star;
@@ -583,7 +592,6 @@
                 });
             }
 
-            // 转换为数组供 ECharts 使用
             const totalSeriesMapArr = {};
             const deltaSeriesMapArr = {};
             for (let star in hourlyTotalMap) {
