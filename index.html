@@ -49,7 +49,6 @@ tr:hover{background-color:#fff5f7}
 .date-cell.today-date{color:#ff6b81;font-weight:bold;text-shadow:0 0 2px rgba(255,107,129,.3)}
 .weekday-text{color:#999;font-size:13px;margin-left:4px}
 
-/* ====== 积分标签 ====== */
 .points-tag {
     display: inline-block;
     margin-top: 4px;
@@ -76,7 +75,6 @@ tr.muzhicheng-row .points-tag {
 .chart-control{display:flex;justify-content:center;align-items:center;margin-top:20px;gap:10px}
 input[type="date"]{padding:8px 12px;border:1px solid var(--secondary);border-radius:6px;font-size:14px;outline:none;color:#333;background:#fff;font-family:inherit;cursor:pointer}
 
-/* ================= 移动端适配 ================= */
 @media(max-width:768px){
 .container{padding:10px 5px}
 h1{font-size:20px;margin-top:10px}
@@ -118,7 +116,6 @@ td:first-child .sub-item.rank-down { display: block; font-size: 10px; margin-top
 tr:hover{background-color:transparent}
 tr.muzhicheng-row:hover{background-color:var(--highlight-bg)}
 }
-/* ============================================== */
 
 #chart,#totalChart{width:100%;height:400px;margin-top:10px;background:#fff}
 #totalChart{margin-top:20px;border-top:1px dashed #ffd1dc;padding-top:20px}
@@ -263,7 +260,6 @@ function updateView(){
     const currentSnapshot=allData[allData.length-1];
     const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
     
-    // 【核心修复】：找到今天的零点快照
     const todayZeroSnapshot = todaySnapshots[0];
 
     const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
@@ -276,33 +272,15 @@ function updateView(){
     
     const currTimeParts = currentSnapshot.time.split(' ')[1].split(':');
     const currHour = parseInt(currTimeParts[0], 10);
-    const currMinute = parseInt(currTimeParts[1], 10);
     
-    let targetAxisHour = currHour;
-    if (currMinute === 0) {
-        targetAxisHour = currHour - 1;
-        if (targetAxisHour < 0) targetAxisHour = 0;
-    }
-    const prevAxisHour = targetAxisHour - 1;
-
+    // 【核心修复】：寻找当前小时（currHour）的第一条记录作为基准
     let baselineSnapshot = null;
-    if (prevAxisHour >= 0) {
-        for (let i = todaySnapshots.length - 2; i >= 0; i--) {
-            const snap = todaySnapshots[i];
-            const snapTimeParts = snap.time.split(' ')[1].split(':');
-            const snapHour = parseInt(snapTimeParts[0], 10);
-            const snapMinute = parseInt(snapTimeParts[1], 10);
-            
-            let snapAxisHour = snapHour;
-            if (snapMinute === 0) {
-                snapAxisHour = snapHour - 1;
-                if (snapAxisHour < 0) snapAxisHour = 0;
-            }
-            
-            if (snapAxisHour === prevAxisHour) {
-                baselineSnapshot = snap;
-                break;
-            }
+    for(let i=0; i<todaySnapshots.length; i++){
+        const snap = todaySnapshots[i];
+        const snapHour = parseInt(snap.time.split(' ')[1].split(':')[0], 10);
+        if(snapHour === currHour){
+            baselineSnapshot = snap;
+            break;
         }
     }
 
@@ -342,7 +320,6 @@ function updateView(){
             }
         }
         
-        // 【核心修复】：日增幅 = 最新总数 - 今天0点的总数
         let dayDelta='—',dayClass='';
         if(todayZeroSnapshot){
             const zeroRow = todayZeroSnapshot.rows.find(r=>r.id===row.id);
@@ -367,11 +344,9 @@ function updateView(){
         const diffVal = rankDiffMap[row.id];
         let diffDisplay = '';
         if (diffVal !== null && diffVal !== undefined) {
-            // 带空格的小字体，更美观
             diffDisplay = `<div class="diff-text" style="font-size:11px; color:#aaa; font-weight:normal; margin-top:2px;">- ${diffVal.toLocaleString()}</div>`;
         }
         
-        // 极简积分
         let pts = 0;
         if (row.announcement_date && row.announcement_date.includes('.')) {
             const annParts = row.announcement_date.split('.');
@@ -435,6 +410,7 @@ function drawCharts(){
         const timeParts=curr.time.split(' ')[1].split(':');
         const hour=parseInt(timeParts[0],10);
         
+        // 绝对严格对应
         let axisHour = hour;
         if (axisHour > 23) axisHour = 23; 
         
