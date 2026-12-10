@@ -148,17 +148,19 @@ function updateView(){
     const keyword=document.getElementById('searchInput').value.trim();
     const currentSnapshot=allData[allData.length-1];
     const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
-    const todayStart=todaySnapshots.length>0?todaySnapshots[0]:null;
+    
+    // 严格寻找昨天（历史）最后一条数据作为日增幅基准
     const yesterdaySnapshots=allData.filter(s=>s.date!==currentSnapshot.date&&s.time<currentSnapshot.time);
     const lastYesterdaySnapshot=yesterdaySnapshots.length>0?yesterdaySnapshots[yesterdaySnapshots.length-1]:null;
     const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
+    
     document.getElementById('lastUpdateTime').textContent=`最新采集时间：${currentSnapshot.time}`;
     const parts=currentSnapshot.time.split(' ')[0].split('-');
     const todayMMDD=`${parts[1]}.${parts[2]}`;
     const tbody=document.querySelector('#dataTable tbody');
     let tbodyHtml='';
     
-    // 寻找上一小时的基准快照
+    // 寻找上一小时的基准快照（严格限制，如果上一小时没数据，则不存在基准）
     const currentTimeStr = currentSnapshot.time.split(' ')[1];
     const currentHour = parseInt(currentTimeStr.split(':')[0], 10);
 
@@ -172,9 +174,7 @@ function updateView(){
             baselineSnapshot = prevHourSnaps[prevHourSnaps.length - 1];
         }
     }
-    if (!baselineSnapshot && todayStart && todayStart.time !== currentSnapshot.time) {
-        baselineSnapshot = todayStart;
-    }
+    // 【修复】：绝对不使用 todayStart 兜底，避免因为漏抓而导致“一小时暴增几万”
 
     currentSnapshot.rows.forEach(row=>{
         if(keyword&&!row.brand.includes(keyword)&&!row.star.includes(keyword))return;
@@ -200,13 +200,13 @@ function updateView(){
                 else { hourDelta = '0'; }
             }
         } else {
-            hourDelta = `+${row.count}`; 
-            hourClass = 'up-hour';
+            hourDelta = `—`; // 没找到上一小时的数据，显示横杠
         }
         
         // 计算日增幅
-        let dayDelta='0',dayClass='';
+        let dayDelta='—',dayClass='';
         if(lastYesterdaySnapshot){
+            // 如果有跨天历史数据，严格对比
             const dayBaselineRow = lastYesterdaySnapshot.rows.find(r=>r.id===row.id);
             if(dayBaselineRow){
                 const diff=row.count - dayBaselineRow.count;
@@ -217,6 +217,7 @@ function updateView(){
                 dayDelta=`+${row.count}`;dayClass='up-day';
             }
         } else {
+            // 如果是库里的第一天数据，当日增量等于当前总数（这是合理的）
             dayDelta=`+${row.count}`;dayClass='up-day';
         }
         
@@ -274,20 +275,19 @@ function drawCharts(){
     for(let star in hourlyTotalMap){
         if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
         for(let h=0; h<=24; h++){
-            if (selectedDate === '2026-12-10' && h === 8 && !star.includes('穆祉丞')) {
-                hourlyDeltaMap[star][h] = null;
-                continue;
-            }
-
             if (hourlyTotalMap[star][h] !== undefined) {
                 if (h === 0) {
                     hourlyDeltaMap[star][h] = 0;
                 } else {
+                    // 【修复】：严格判断上一小时是否有数据。如果没有数据，则产生断点(null)，而不是直接赋值全量
                     const prevCount = hourlyTotalMap[star][h-1];
                     if (prevCount !== undefined) {
-                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h] - prevCount;
+                        let diff = hourlyTotalMap[star][h] - prevCount;
+                        // 防御性处理：若因清榜或异常导致变负，由于没有抓取中间数据无法计算，置为 null 断开
+                        hourlyDeltaMap[star][h] = diff >= 0 ? diff : null;
                     } else {
-                        hourlyDeltaMap[star][h] = hourlyTotalMap[star][h];
+                        // 上一小时没数据（抓取断层），无法计算增量
+                        hourlyDeltaMap[star][h] = null;
                     }
                 }
             }
