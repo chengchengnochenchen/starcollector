@@ -207,23 +207,61 @@ function parseDateStr(str) {
     return isNaN(d.getTime()) ? null : d;
 }
 
-async function fetchRawCSV(repo,owner){const apiUrl=`https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;const res=await fetch(apiUrl,{headers:{'Accept':'application/vnd.github.v3.raw'}});if(!res.ok)throw new Error('API请求失败');const text=await res.text();const lines=text.trim().split('\n');const header=lines[0].replace(/^\uFEFF/,'');const dataLines=lines.slice(1);if(dataLines.length===0)return[];const headersArr=header.split(',');return dataLines.map(line=>{const values=line.split(',');const obj={};headersArr.forEach((h,i)=>obj[h]=(values[i]||'').trim());return obj})}
-function getWeekday(dateStr,yearStr){if(!dateStr||dateStr==='—')return'';try{const parts=dateStr.split('.');if(parts.length!==2)return'';const month=parseInt(parts[0],10);const day=parseInt(parts[1],10);const year=parseInt(yearStr.split('-')[0],10)||new Date().getFullYear();const d=new Date(year,month-1,day);const weekdays=['日','一','二','三','四','五','六'];return weekdays[d.getDay()]}catch(e){return''}}
+// ===== 核心改动：CDN 优先 + 自动 purge 兜底 + GitHub API 兜底 =====
+async function fetchRawCSV(repo, owner) {
+    const cdnUrl = `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`;
+    const purgeUrl = `https://purge.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`;
+    const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/board.csv`;
+
+    // 1) 静默触发一次 CDN purge，保证手机端也能拿到最新文件
+    try {
+        await fetch(purgeUrl, { mode: 'no-cors' });
+    } catch (e) {
+        // purge 失败不影响后续加载
+    }
+
+    // 2) 优先从 CDN 拉取（快、有缓存）
+    try {
+        const res = await fetch(cdnUrl, { cache: 'no-cache' });
+        if (res.ok) {
+            const text = await res.text();
+            if (text && text.trim().length > 0) return text;
+        }
+    } catch (e) {
+        // 走兜底
+    }
+
+    // 3) 兜底：GitHub API
+    const res = await fetch(apiUrl, { headers: { 'Accept': 'application/vnd.github.v3.raw' } });
+    if (!res.ok) throw new Error('API请求失败');
+    return await res.text();
+}
 
 async function loadData(){
     const repo=window.location.pathname.split('/')[1];
     const owner=window.location.hostname.split('.')[0];
     try {
-        const rawData=await fetchRawCSV(repo,owner);
-        if(rawData.length===0) throw new Error("CSV 数据为空");
-        
+        const text = await fetchRawCSV(repo, owner);
+        if (!text || !text.trim()) throw new Error("CSV 数据为空");
+
+        const lines = text.trim().split('\n');
+        const header = lines[0].replace(/^\uFEFF/,'');
+        const dataLines = lines.slice(1);
+        const headersArr = header.split(',');
+        const rawData = dataLines.map(line => {
+            const values = line.split(',');
+            const obj = {};
+            headersArr.forEach((h,i)=> obj[h] = (values[i] || '').trim());
+            return obj;
+        });
+
         snapshotsMap = {};
         allData = [];
 
         rawData.forEach(row=>{
             const time = row['采集时间'];
             if(!time) return;
-            
+
             const parsedTime = parseDateStr(time);
             if(!parsedTime) return;
 
@@ -234,14 +272,14 @@ async function loadData(){
 
             if(!snapshotsMap[time]) {
                 snapshotsMap[time] = {
-                    time: time, 
-                    date: stdDateStr, 
-                    period: row['周期'], 
-                    rows: [], 
+                    time: time,
+                    date: stdDateStr,
+                    period: row['周期'],
+                    rows: [],
                     parsedDate: parsedTime
                 };
             }
-            
+
             snapshotsMap[time].rows.push({
                 id: row['条目ID'] ? row['条目ID'].trim() : '',
                 rank: safeParseInt(row['排名']),
@@ -252,9 +290,9 @@ async function loadData(){
                 delta: row['本轮新增'] && row['本轮新增'] !== '—' ? safeParseInt(row['本轮新增']) : null
             });
         });
-        
+
         allData = Object.values(snapshotsMap).sort((a,b)=> a.parsedDate - b.parsedDate);
-        
+
         initDatePicker();
         renderRecentDelta();
         renderHourlyDelta();
@@ -298,7 +336,7 @@ function renderDailyDelta(){
         if (!dayGroups[snap.date]) dayGroups[snap.date] = [];
         dayGroups[snap.date].push(snap);
     });
-    
+
     const sortedDates = Object.keys(dayGroups).sort();
     if (sortedDates.length === 0) {
         tbody.innerHTML = '<tr><td colspan="3" style="color:#999;">暂无穆祉丞的记录</td></tr>';
@@ -407,20 +445,20 @@ function updateView(){
     const keyword=document.getElementById('searchInput').value.trim();
     const currentSnapshot=allData[allData.length-1];
     const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
-    
+
     const todayZeroSnapshot = todaySnapshots[0];
 
     const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
-    
+
     document.getElementById('lastUpdateTime').textContent=`最新采集时间：${currentSnapshot.time}`;
     const parts=currentSnapshot.date.split('-');
     const todayMMDD=`${parts[1]}.${parts[2]}`;
     const tbody=document.querySelector('#dataTable tbody');
     let tbodyHtml='';
-    
+
     const currTimeParts = currentSnapshot.time.split(' ')[1].split(':');
     const currHour = parseInt(currTimeParts[0], 10);
-    
+
     let baselineSnapshot = null;
     for(let i=0; i<todaySnapshots.length; i++){
         const snap = todaySnapshots[i];
@@ -467,7 +505,7 @@ function updateView(){
                 else if(diff<0){rankChange=`↓${Math.abs(diff)}`;rankClass='rank-down'}
             }
         }
-        
+
         let hourDelta='—',hourClass='';
         if (hourBaseline) {
             const bRow = hourBaseline.rows.find(r => r.id === row.id);
@@ -478,7 +516,7 @@ function updateView(){
                 else { hourDelta = '0'; }
             }
         }
-        
+
         let dayDelta='—',dayClass='';
         if(todayZeroSnapshot){
             const zeroRow = todayZeroSnapshot.rows.find(r=>r.id===row.id);
@@ -493,7 +531,7 @@ function updateView(){
         } else {
             dayDelta=`+${row.count}`;dayClass='up-day';
         }
-        
+
         const weekday=getWeekday(row.announcement_date,currentSnapshot.time);
         const dateDisplay=weekday?`${row.announcement_date}<span class="weekday-text">${weekday}</span>`:row.announcement_date;
         const isToday=row.announcement_date===todayMMDD;
@@ -505,7 +543,7 @@ function updateView(){
         if (diffVal !== null && diffVal !== undefined) {
             diffDisplay = `<div class="diff-text" style="font-size:11px; color:#aaa; font-weight:normal; margin-top:2px;">- ${diffVal.toLocaleString()}</div>`;
         }
-        
+
         let pts = 0;
         if (row.announcement_date && row.announcement_date.includes('.')) {
             const annParts = row.announcement_date.split('.');
@@ -517,19 +555,19 @@ function updateView(){
                 const d1 = new Date(2000, annM - 1, annD);
                 const d2 = new Date(2000, currM - 1, currD);
                 const dayDiff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
-                const dayIndex = dayDiff + 1; 
-                
+                const dayIndex = dayDiff + 1;
+
                 if (dayIndex === 1 || dayIndex === 2 || dayIndex === 3) pts = 1;
                 else if (dayIndex === 4 || dayIndex === 5 || dayIndex === 6) pts = 2;
                 else if (dayIndex === 7) pts = 3;
             }
         }
-        
+
         let pointsHtml = '';
         if (pts > 0) {
             pointsHtml = `<div class="points-tag">+${pts}</div>`;
         }
-        
+
         tbodyHtml+=`<tr ${trClass}>
             <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
             <td>
@@ -555,7 +593,7 @@ function drawCharts(){
     if(!selectedDate)return;
     const keyword=document.getElementById('searchInput').value.trim();
     const timeX=Array.from({length:25},(_,i)=>i.toString());
-    
+
     const daySnapshots = allData.filter(s => s.date === selectedDate);
     if(daySnapshots.length < 1){
         const emptyOption={title:{text:"当日暂无数据",left:'center',top:'center',textStyle:{color:'#999',fontSize:16,fontWeight:'normal'}}};
@@ -645,7 +683,7 @@ function drawCharts(){
 
     const deltaSeries = [];
     const totalSeries = [];
-    
+
     topStars.forEach(star => {
         const isMain = (star === highlightStar);
         if (deltaSeriesMapArr[star]) {
@@ -660,7 +698,7 @@ function drawCharts(){
     if (highlightStar && highlightStar.includes('穆祉丞')) {
         if (prevDayData.deltaMap[highlightStar]) {
             const prevDeltaArr = Array.from({length:25},(_,i)=>prevDayData.deltaMap[highlightStar][i]!==undefined?prevDayData.deltaMap[highlightStar][i]:null);
-            
+
             // 计算一个相对偏移，比如往下平移? 不用，直接画在一起。
             deltaSeries.push({
                 name: highlightStar + ' (昨日)',
@@ -685,7 +723,7 @@ function drawCharts(){
         yAxis:{type:'value',splitLine:{lineStyle:{color:'#ffe3e9'}}},
         series:deltaSeries
     },true);
-    
+
     totalChart.setOption({
         title:{text:'心动总数曲线',left:'center',textStyle:{fontSize:16,color:'#666'}},
         tooltip:{trigger:'axis',formatter: function(params) { return tooltipFormatter(params, 'total'); }},
@@ -703,10 +741,10 @@ function createLineOption(starName,data,isMain){
 function tooltipFormatter(params, chartType){
     if(!params||params.length===0)return'';
     let res=params[0].name+'点<br/>';
-    
+
     const keyword = document.getElementById('searchInput').value.trim();
     const validParams = params.filter(p => p.value !== null && p.value !== undefined);
-    
+
     validParams.sort((a,b)=> (b.value || 0) - (a.value || 0));
 
     for(let i=0;i<Math.min(validParams.length, 10);i++){
@@ -714,12 +752,12 @@ function tooltipFormatter(params, chartType){
         let isMain = p.seriesName.includes('穆祉丞') || (keyword && p.seriesName.includes(keyword));
         let color = p.color || (isMain ? '#ff6b81' : '#999');
         let weight = isMain ? 'bold' : 'normal';
-        
+
         let rankPrefix = '';
         if (chartType === 'total') {
             rankPrefix = (i + 1) + '. ';
         }
-        
+
         res += `<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span>`;
         res += `<span style="color:${color};font-weight:${weight}">${rankPrefix}${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`;
     }
