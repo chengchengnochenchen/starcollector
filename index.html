@@ -207,13 +207,59 @@ function parseDateStr(str) {
     return isNaN(d.getTime()) ? null : d;
 }
 
-async function fetchRawCSV(repo,owner){const apiUrl=`https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;const res=await fetch(apiUrl,{headers:{'Accept':'application/vnd.github.v3.raw'}});if(!res.ok)throw new Error('API请求失败');const text=await res.text();const lines=text.trim().split('\n');const header=lines[0].replace(/^\uFEFF/,'');const dataLines=lines.slice(1);if(dataLines.length===0)return[];const headersArr=header.split(',');return dataLines.map(line=>{const values=line.split(',');const obj={};headersArr.forEach((h,i)=>obj[h]=(values[i]||'').trim());return obj})}
+// ==== 核心优化：替换 fetchRawCSV 解决加载慢问题 ====
+async function fetchRawCSV(repo, owner) {
+    const urls = [
+        `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`,
+        `https://raw.githubusercontent.com/${owner}/${repo}/master/board.csv`,
+        `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`,
+        `https://ghproxy.net/https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`
+    ];
+
+    for (let i = 0; i < urls.length; i++) {
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3000);
+            
+            const res = await fetch(urls[i], { 
+                signal: controller.signal,
+                headers: { 'Accept': 'text/plain' }
+            });
+            clearTimeout(timeoutId);
+
+            if (!res.ok) continue;
+
+            const text = await res.text();
+            if (text.includes('采集时间') || text.includes(',')) {
+                const lines = text.trim().split('\n');
+                const header = lines[0].replace(/^\uFEFF/,'');
+                const dataLines = lines.slice(1);
+                if (dataLines.length === 0) return [];
+                
+                const headersArr = header.split(',');
+                return dataLines.map(line => {
+                    const values = line.split(',');
+                    const obj = {};
+                    headersArr.forEach((h, i) => obj[h] = (values[i] || '').trim());
+                    return obj;
+                });
+            }
+        } catch (e) {
+            console.warn(`请求 ${urls[i]} 失败，尝试下一个...`);
+        }
+    }
+    throw new Error('所有节点均请求失败');
+}
+// ==========================================
+
 function getWeekday(dateStr,yearStr){if(!dateStr||dateStr==='—')return'';try{const parts=dateStr.split('.');if(parts.length!==2)return'';const month=parseInt(parts[0],10);const day=parseInt(parts[1],10);const year=parseInt(yearStr.split('-')[0],10)||new Date().getFullYear();const d=new Date(year,month-1,day);const weekdays=['日','一','二','三','四','五','六'];return weekdays[d.getDay()]}catch(e){return''}}
 
 async function loadData(){
-    const repo=window.location.pathname.split('/')[1];
-    const owner=window.location.hostname.split('.')[0];
+    const repo=window.location.pathname.split('/')[1] || 'board';
+    const owner=window.location.hostname.split('.')[0] || 'owner';
     try {
+        document.getElementById('lastUpdateTime').innerHTML='<span class="loading-text" style="color:#ff6b81;">正在连接高速节点拉取数据...</span>';
+        
         const rawData=await fetchRawCSV(repo,owner);
         if(rawData.length===0) throw new Error("CSV 数据为空");
         
@@ -263,7 +309,7 @@ async function loadData(){
     } catch(e) {
         console.error("加载数据失败",e);
         document.getElementById('lastUpdateTime').innerHTML='<span style="color:red;">数据加载失败，请刷新或稍后重试</span>';
-        document.querySelector('#dataTable tbody').innerHTML='<tr><td colspan="5" style="color:red;padding:20px">请求异常。如果持续失败，可能是 GitHub API 频率限制，请稍后再试。</td></tr>';
+        document.querySelector('#dataTable tbody').innerHTML='<tr><td colspan="5" style="color:red;padding:20px">请求异常。已尝试自动切换节点，请确认您的网络或仓库代码已成功推送到 GitHub。</td></tr>';
     }
 }
 
@@ -293,7 +339,6 @@ function renderDailyDelta(){
     const tbody = document.querySelector('#dailyDeltaTable tbody');
     tbody.innerHTML = '';
 
-    // 按日期聚合并排序（升序）
     const dayGroups = {};
     allData.forEach(snap => {
         if (!dayGroups[snap.date]) dayGroups[snap.date] = [];
@@ -306,7 +351,6 @@ function renderDailyDelta(){
         return;
     }
 
-    // 计算每天“真实结算值”和“基准值”
     const dailyStats = [];
 
     for (let i = 0; i < sortedDates.length; i++) {
@@ -320,7 +364,6 @@ function renderDailyDelta(){
         let finalCount = finalRow.count;
         let dayEndTimeStr = lastSnapOfDay.time;
 
-        // 检查次日是否有“跨日结算数据”（00:00-00:05）
         if (i + 1 < sortedDates.length) {
             const nextDate = sortedDates[i + 1];
             const firstSnapOfNextDay = dayGroups[nextDate][0];
@@ -328,7 +371,6 @@ function renderDailyDelta(){
             const hour = parseInt(timeParts[0], 10);
             const minute = parseInt(timeParts[1], 10);
 
-            // 如果次日第一条数据在 00:00-00:05，认为这是前一天的结算数据
             if (hour === 0 && minute <= 5) {
                 const crossDayRow = firstSnapOfNextDay.rows.find(r => r.star.includes('穆祉丞'));
                 if (crossDayRow) {
@@ -338,7 +380,6 @@ function renderDailyDelta(){
             }
         }
 
-        // 查找前一天收盘
         let prevCount = null;
         if (i > 0) {
             const prevDate = sortedDates[i - 1];
@@ -348,13 +389,11 @@ function renderDailyDelta(){
             const minute = parseInt(timeParts[1], 10);
 
             if (hour === 0 && minute <= 5) {
-                // 今天第一条数据其实代表了昨天的收盘
                 const crossDayRow = firstSnapOfThisDay.rows.find(r => r.star.includes('穆祉丞'));
                 if (crossDayRow) prevCount = crossDayRow.count;
             }
 
             if (prevCount === null) {
-                // 没有跨日数据，用前一天最后一条
                 const prevDaySnaps = dayGroups[prevDate];
                 const prevLastSnap = prevDaySnaps[prevDaySnaps.length - 1];
                 const prevRow = prevLastSnap.rows.find(r => r.star.includes('穆祉丞'));
@@ -362,12 +401,10 @@ function renderDailyDelta(){
             }
         }
 
-        // 计算增幅
         let delta = 0;
         let deltaStr = '—';
         let colorClass = '';
         if (prevCount === null) {
-            // 没有前一天数据，基准为 0
             delta = finalCount;
             deltaStr = `+${delta.toLocaleString()}`;
             colorClass = 'up-day';
@@ -388,7 +425,6 @@ function renderDailyDelta(){
         });
     }
 
-    // 逆序取最近 7 天
     dailyStats.sort((a,b) => a.date > b.date ? -1 : 1);
     const recent7 = dailyStats.slice(0, 7);
 
@@ -408,7 +444,6 @@ function renderDailyDelta(){
     });
     tbody.innerHTML = html;
 }
-// ===== 修改结束 =====
 
 function initDatePicker(){const picker=document.getElementById('datePicker');const dates=new Set();allData.forEach(s=>dates.add(s.date));const sortedDates=Array.from(dates).sort().reverse();if(sortedDates.length>0){picker.max=sortedDates[0];picker.min=sortedDates[sortedDates.length-1];picker.value=sortedDates[0]}}
 
@@ -565,66 +600,68 @@ function drawCharts(){
     if(!selectedDate)return;
     const keyword=document.getElementById('searchInput').value.trim();
     const timeX=Array.from({length:25},(_,i)=>i.toString());
-    const hourlyDeltaMap={},hourlyTotalMap={};
-    const daySnapshots=allData.filter(s=>s.date===selectedDate);
     
-    if(daySnapshots.length<1){
+    const daySnapshots = allData.filter(s => s.date === selectedDate);
+    if(daySnapshots.length < 1){
         const emptyOption={title:{text:"当日暂无数据",left:'center',top:'center',textStyle:{color:'#999',fontSize:16,fontWeight:'normal'}}};
         myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return;
     }
-    
-    const nextDaySnapshots = allData.filter(s => s.date > selectedDate);
-    const firstNextDaySnapshot = nextDaySnapshots.length > 0 ? nextDaySnapshots[0] : null;
 
-    for(let i=0;i<daySnapshots.length;i++){
-        const curr=daySnapshots[i];
-        const timeParts=curr.time.split(' ')[1].split(':');
-        const hour=parseInt(timeParts[0],10);
-        
-        let axisHour = hour;
-        if (axisHour > 23) axisHour = 23; 
-        
-        curr.rows.forEach(row=>{
-            const star=row.star;
-            if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            if (hourlyTotalMap[star][axisHour] === undefined) {
-                hourlyTotalMap[star][axisHour]=row.count;
-            }
-        });
-    }
-    
-    if (firstNextDaySnapshot) {
-        firstNextDaySnapshot.rows.forEach(row=>{
-            const star=row.star;
-            if(!hourlyTotalMap[star])hourlyTotalMap[star]={};
-            hourlyTotalMap[star][24] = row.count;
-        });
-    }
+    const prevDateStr = getPrevDate(selectedDate);
+    const prevDaySnapshots = allData.filter(s => s.date === prevDateStr);
 
-    for(let star in hourlyTotalMap){
-        if(!hourlyDeltaMap[star])hourlyDeltaMap[star]={};
-        
-        if (hourlyTotalMap[star][0] !== undefined) {
-            hourlyDeltaMap[star][0] = 0;
+    function calcHourlyData(snapshots, nextDayFirstSnap) {
+        const totalMap = {}, deltaMap = {};
+        snapshots.forEach(curr => {
+            const hour = parseInt(curr.time.split(' ')[1].split(':')[0], 10);
+            const axisHour = hour > 23 ? 23 : hour;
+            curr.rows.forEach(row => {
+                const star = row.star;
+                if(!totalMap[star]) totalMap[star] = {};
+                if (totalMap[star][axisHour] === undefined) {
+                    totalMap[star][axisHour] = row.count;
+                }
+            });
+        });
+
+        if (nextDayFirstSnap) {
+            nextDayFirstSnap.rows.forEach(row => {
+                const star = row.star;
+                if(!totalMap[star]) totalMap[star] = {};
+                totalMap[star][24] = row.count;
+            });
         }
 
-        for(let h=1; h<=24; h++){
-            if (hourlyTotalMap[star][h] !== undefined) {
-                let prevCount = hourlyTotalMap[star][h-1];
-                if (prevCount !== undefined) {
-                    let diff = hourlyTotalMap[star][h] - prevCount;
-                    hourlyDeltaMap[star][h] = diff >= 0 ? diff : 0;
-                } else {
-                    hourlyDeltaMap[star][h] = null;
+        for(let star in totalMap){
+            if(!deltaMap[star]) deltaMap[star] = {};
+            if (totalMap[star][0] !== undefined) deltaMap[star][0] = 0;
+
+            for(let h=1; h<=24; h++){
+                if (totalMap[star][h] !== undefined) {
+                    let prevCount = totalMap[star][h-1];
+                    if (prevCount !== undefined) {
+                        let diff = totalMap[star][h] - prevCount;
+                        deltaMap[star][h] = diff >= 0 ? diff : 0;
+                    } else {
+                        deltaMap[star][h] = null;
+                    }
                 }
             }
         }
+        return { totalMap, deltaMap };
     }
 
-    const totalSeriesMapArr={},deltaSeriesMapArr={};
-    for(let star in hourlyTotalMap)totalSeriesMapArr[star]=Array.from({length:25},(_,i)=>hourlyTotalMap[star][i]!==undefined?hourlyTotalMap[star][i]:null);
-    for(let star in hourlyDeltaMap)deltaSeriesMapArr[star]=Array.from({length:25},(_,i)=>hourlyDeltaMap[star][i]!==undefined?hourlyDeltaMap[star][i]:null);
-    
+    const nextDaySnapshots = allData.filter(s => s.date > selectedDate);
+    const firstNextDaySnapshot = nextDaySnapshots.length > 0 ? nextDaySnapshots[0] : null;
+    const firstSelectedDaySnapshot = daySnapshots.length > 0 ? daySnapshots[0] : null;
+
+    const currDayData = calcHourlyData(daySnapshots, firstNextDaySnapshot);
+    const prevDayData = calcHourlyData(prevDaySnapshots, firstSelectedDaySnapshot);
+
+    const totalSeriesMapArr = {}, deltaSeriesMapArr = {};
+    for(let star in currDayData.totalMap) totalSeriesMapArr[star] = Array.from({length:25},(_,i)=>currDayData.totalMap[star][i]!==undefined?currDayData.totalMap[star][i]:null);
+    for(let star in currDayData.deltaMap) deltaSeriesMapArr[star] = Array.from({length:25},(_,i)=>currDayData.deltaMap[star][i]!==undefined?currDayData.deltaMap[star][i]:null);
+
     let highlightStar = null;
     if (keyword && keyword !== '穆祉丞') {
         highlightStar = Object.keys(totalSeriesMapArr).find(s => s.includes(keyword));
@@ -647,8 +684,8 @@ function drawCharts(){
         topStars.push(highlightStar);
     }
 
-    const deltaSeries=[];
-    const totalSeries=[];
+    const deltaSeries = [];
+    const totalSeries = [];
     
     topStars.forEach(star => {
         const isMain = (star === highlightStar);
@@ -659,7 +696,27 @@ function drawCharts(){
             totalSeries.push(createLineOption(star, totalSeriesMapArr[star], isMain));
         }
     });
-    
+
+    // 添加昨天的穆祉丞涨幅曲线（细线、浅粉色）
+    if (highlightStar && highlightStar.includes('穆祉丞')) {
+        if (prevDayData.deltaMap[highlightStar]) {
+            const prevDeltaArr = Array.from({length:25},(_,i)=>prevDayData.deltaMap[highlightStar][i]!==undefined?prevDayData.deltaMap[highlightStar][i]:null);
+            
+            deltaSeries.push({
+                name: highlightStar + ' (昨日)',
+                type: 'line',
+                data: prevDeltaArr,
+                smooth: false,
+                symbol: 'circle',
+                symbolSize: 3,
+                z: 5,
+                connectNulls: false,
+                lineStyle: { color: '#ffb6c1', width: 1.5 },
+                itemStyle: { color: '#ffb6c1' }
+            });
+        }
+    }
+
     myChart.setOption({
         title:{text:'每小时增幅趋势',left:'center',textStyle:{fontSize:16,color:'#666'}},
         tooltip:{trigger:'axis',formatter: function(params) { return tooltipFormatter(params, 'delta'); }},
@@ -695,7 +752,7 @@ function tooltipFormatter(params, chartType){
     for(let i=0;i<Math.min(validParams.length, 10);i++){
         const p = validParams[i];
         let isMain = p.seriesName.includes('穆祉丞') || (keyword && p.seriesName.includes(keyword));
-        let color = isMain ? '#ff6b81' : '#999';
+        let color = p.color || (isMain ? '#ff6b81' : '#999');
         let weight = isMain ? 'bold' : 'normal';
         
         let rankPrefix = '';
