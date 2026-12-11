@@ -400,7 +400,6 @@ function renderDailyDelta(){
     let html = '';
     recent7.forEach(stat => {
         const displayDate = stat.date.substring(5).replace('-','.');
-        const timeHint = `<div style="font-size:10px;color:#bbb;margin-top:2px;">${stat.timeStr.split(' ')[1].substring(0,5)} 结算</div>`;
         html += `<tr>
             <td>${displayDate}</td>
             <td>${stat.count.toLocaleString()}</td>
