@@ -207,13 +207,14 @@ function parseDateStr(str) {
     return isNaN(d.getTime()) ? null : d;
 }
 
-// ==== 核心优化：替换 fetchRawCSV 解决加载慢问题 ====
+// ==== 核心优化：替换 fetchRawCSV 解决加载慢问题，并修复 iOS 缓存 ====
 async function fetchRawCSV(repo, owner) {
+    const timestamp = new Date().getTime();
     const urls = [
-        `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`,
-        `https://raw.githubusercontent.com/${owner}/${repo}/master/board.csv`,
-        `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv`,
-        `https://ghproxy.net/https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv`
+        `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${timestamp}`,
+        `https://raw.githubusercontent.com/${owner}/${repo}/master/board.csv?t=${timestamp}`,
+        `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${timestamp}`,
+        `https://ghproxy.net/https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${timestamp}`
     ];
 
     for (let i = 0; i < urls.length; i++) {
@@ -223,7 +224,8 @@ async function fetchRawCSV(repo, owner) {
             
             const res = await fetch(urls[i], { 
                 signal: controller.signal,
-                headers: { 'Accept': 'text/plain' }
+                headers: { 'Accept': 'text/plain' },
+                cache: 'no-store' // 明确告诉浏览器不使用缓存
             });
             clearTimeout(timeoutId);
 
