@@ -207,61 +207,13 @@ function parseDateStr(str) {
     return isNaN(d.getTime()) ? null : d;
 }
 
-// ==== 核心优化：替换 fetchRawCSV 解决加载慢问题，并修复 iOS 缓存 ====
-async function fetchRawCSV(repo, owner) {
-    const timestamp = new Date().getTime();
-    const urls = [
-        `https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${timestamp}`,
-        `https://raw.githubusercontent.com/${owner}/${repo}/master/board.csv?t=${timestamp}`,
-        `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${timestamp}`,
-        `https://ghproxy.net/https://raw.githubusercontent.com/${owner}/${repo}/main/board.csv?t=${timestamp}`
-    ];
-
-    for (let i = 0; i < urls.length; i++) {
-        try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3000);
-            
-            const res = await fetch(urls[i], { 
-                signal: controller.signal,
-                headers: { 'Accept': 'text/plain' },
-                cache: 'no-store' // 明确告诉浏览器不使用缓存
-            });
-            clearTimeout(timeoutId);
-
-            if (!res.ok) continue;
-
-            const text = await res.text();
-            if (text.includes('采集时间') || text.includes(',')) {
-                const lines = text.trim().split('\n');
-                const header = lines[0].replace(/^\uFEFF/,'');
-                const dataLines = lines.slice(1);
-                if (dataLines.length === 0) return [];
-                
-                const headersArr = header.split(',');
-                return dataLines.map(line => {
-                    const values = line.split(',');
-                    const obj = {};
-                    headersArr.forEach((h, i) => obj[h] = (values[i] || '').trim());
-                    return obj;
-                });
-            }
-        } catch (e) {
-            console.warn(`请求 ${urls[i]} 失败，尝试下一个...`);
-        }
-    }
-    throw new Error('所有节点均请求失败');
-}
-// ==========================================
-
+async function fetchRawCSV(repo,owner){const apiUrl=`https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;const res=await fetch(apiUrl,{headers:{'Accept':'application/vnd.github.v3.raw'}});if(!res.ok)throw new Error('API请求失败');const text=await res.text();const lines=text.trim().split('\n');const header=lines[0].replace(/^\uFEFF/,'');const dataLines=lines.slice(1);if(dataLines.length===0)return[];const headersArr=header.split(',');return dataLines.map(line=>{const values=line.split(',');const obj={};headersArr.forEach((h,i)=>obj[h]=(values[i]||'').trim());return obj})}
 function getWeekday(dateStr,yearStr){if(!dateStr||dateStr==='—')return'';try{const parts=dateStr.split('.');if(parts.length!==2)return'';const month=parseInt(parts[0],10);const day=parseInt(parts[1],10);const year=parseInt(yearStr.split('-')[0],10)||new Date().getFullYear();const d=new Date(year,month-1,day);const weekdays=['日','一','二','三','四','五','六'];return weekdays[d.getDay()]}catch(e){return''}}
 
 async function loadData(){
-    const repo=window.location.pathname.split('/')[1] || 'board';
-    const owner=window.location.hostname.split('.')[0] || 'owner';
+    const repo=window.location.pathname.split('/')[1];
+    const owner=window.location.hostname.split('.')[0];
     try {
-        document.getElementById('lastUpdateTime').innerHTML='<span class="loading-text" style="color:#ff6b81;">正在连接高速节点拉取数据...</span>';
-        
         const rawData=await fetchRawCSV(repo,owner);
         if(rawData.length===0) throw new Error("CSV 数据为空");
         
@@ -311,7 +263,7 @@ async function loadData(){
     } catch(e) {
         console.error("加载数据失败",e);
         document.getElementById('lastUpdateTime').innerHTML='<span style="color:red;">数据加载失败，请刷新或稍后重试</span>';
-        document.querySelector('#dataTable tbody').innerHTML='<tr><td colspan="5" style="color:red;padding:20px">请求异常。已尝试自动切换节点，请确认您的网络或仓库代码已成功推送到 GitHub。</td></tr>';
+        document.querySelector('#dataTable tbody').innerHTML='<tr><td colspan="5" style="color:red;padding:20px">请求异常。如果持续失败，可能是 GitHub API 频率限制，请稍后再试。</td></tr>';
     }
 }
 
@@ -446,6 +398,7 @@ function renderDailyDelta(){
     });
     tbody.innerHTML = html;
 }
+// ===== 修改结束 =====
 
 function initDatePicker(){const picker=document.getElementById('datePicker');const dates=new Set();allData.forEach(s=>dates.add(s.date));const sortedDates=Array.from(dates).sort().reverse();if(sortedDates.length>0){picker.max=sortedDates[0];picker.min=sortedDates[sortedDates.length-1];picker.value=sortedDates[0]}}
 
@@ -612,6 +565,7 @@ function drawCharts(){
     const prevDateStr = getPrevDate(selectedDate);
     const prevDaySnapshots = allData.filter(s => s.date === prevDateStr);
 
+    // 计算两天的每小时数据（提取公共函数以便复用）
     function calcHourlyData(snapshots, nextDayFirstSnap) {
         const totalMap = {}, deltaMap = {};
         snapshots.forEach(curr => {
@@ -653,8 +607,11 @@ function drawCharts(){
         return { totalMap, deltaMap };
     }
 
+    // 获取当天的次日首条快照
     const nextDaySnapshots = allData.filter(s => s.date > selectedDate);
     const firstNextDaySnapshot = nextDaySnapshots.length > 0 ? nextDaySnapshots[0] : null;
+
+    // 获取昨天的次日首条快照（即今天的首条快照）
     const firstSelectedDaySnapshot = daySnapshots.length > 0 ? daySnapshots[0] : null;
 
     const currDayData = calcHourlyData(daySnapshots, firstNextDaySnapshot);
@@ -699,11 +656,12 @@ function drawCharts(){
         }
     });
 
-    // 添加昨天的穆祉丞涨幅曲线（细线、浅粉色）
+    // ===== 新增：添加昨天的穆祉丞涨幅曲线 =====
     if (highlightStar && highlightStar.includes('穆祉丞')) {
         if (prevDayData.deltaMap[highlightStar]) {
             const prevDeltaArr = Array.from({length:25},(_,i)=>prevDayData.deltaMap[highlightStar][i]!==undefined?prevDayData.deltaMap[highlightStar][i]:null);
             
+            // 计算一个相对偏移，比如往下平移? 不用，直接画在一起。
             deltaSeries.push({
                 name: highlightStar + ' (昨日)',
                 type: 'line',
@@ -711,7 +669,7 @@ function drawCharts(){
                 smooth: false,
                 symbol: 'circle',
                 symbolSize: 3,
-                z: 5,
+                z: 5, // 放在主线的下面
                 connectNulls: false,
                 lineStyle: { color: '#ffb6c1', width: 1.5 },
                 itemStyle: { color: '#ffb6c1' }
