@@ -122,51 +122,20 @@ td:first-child .sub-item.rank-down { display: block; font-size: 10px; margin-top
 .date-cell{font-size:11px}
 tr:hover{background-color:transparent}
 tr.muzhicheng-row:hover{background-color:var(--highlight-bg)}
-
-/* ===== 手机端 ECharts 悬浮窗居中适配 ===== */
-.echarts-tooltip {
-    position: fixed !important;
-    left: 50% !important;
-    top: 50% !important;
-    transform: translate(-50%, -50%) !important;
-    max-width: 90vw !important;
-    width: auto !important;
-    white-space: nowrap !important;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.15) !important;
-    border-radius: 10px !important;
-    padding: 12px 16px !important;
-    font-size: 13px !important;
-    background: rgba(255,255,255,0.96) !important;
-    border: 1px solid #ffd1dc !important;
-    z-index: 99999 !important;
-    pointer-events: none !important;
-}
 }
 
 #chart,#totalChart{width:100%;height:400px;margin-top:10px;background:#fff}
 #totalChart{margin-top:20px;border-top:1px dashed #ffd1dc;padding-top:20px}
 
-/* 强制 ECharts 提示框在移动端居中（全局覆盖） */
-@media (max-width: 768px) {
-    div[style*="position: absolute"] .echarts-tooltip,
-    .echarts-tooltip {
-        position: fixed !important;
-        left: 50% !important;
-        top: 50% !important;
-        transform: translate(-50%, -50%) !important;
-        max-width: 92vw !important;
-        white-space: nowrap !important;
-        box-shadow: 0 8px 30px rgba(255,107,129,0.25) !important;
-        border-radius: 12px !important;
-        padding: 12px 18px !important;
-        font-size: 13px !important;
-        background: #fff !important;
-        border: 1px solid #ffb6c1 !important;
-        z-index: 999999 !important;
-        pointer-events: none !important;
-        opacity: 1 !important;
-        transition: none !important;
-    }
+/* ECharts 提示框基础样式 (移动端视觉效果增强，通过 extraCssText 和 tooltip 配置实现) */
+.echarts-tooltip {
+    border-radius: 10px !important;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15) !important;
+    padding: 12px 16px !important;
+    font-size: 13px !important;
+    background: rgba(255,255,255,0.96) !important;
+    border: 1px solid #ffd1dc !important;
+    pointer-events: none !important;
 }
 </style>
 </head>
@@ -220,21 +189,25 @@ window.addEventListener('resize',generateWatermark);generateWatermark();
 let allData=[],snapshotsMap={};let myChart=echarts.init(document.getElementById('chart'));let totalChart=echarts.init(document.getElementById('totalChart'));
 window.addEventListener('resize',()=>{myChart.resize();totalChart.resize()});
 
-// ========== ECharts 手机端提示框强制居中 (通过 tooltip 配置) ==========
-// 针对移动端动态修改 tooltip 位置，让悬浮窗始终居中。
-// 由于 ECharts 原生 tooltip 的 position 可以通过回调函数控制，
-// 我们在配置中统一使用一个 position 函数来检测移动端并返回居中坐标。
+// ===== 核心：手机端居中定位函数 =====
 function getMobileCenteredPosition(point, params, dom, rect, size) {
     // 判断是否为移动端（宽度 <= 768）
     if (window.innerWidth <= 768) {
-        // 返回相对容器居中的坐标，需要结合容器尺寸计算
-        // 由于 tooltip 默认是 absolute 定位在容器内，我们通过固定定位让它居中于屏幕
-        // 但 ECharts 的 position 回调返回的是相对于容器的坐标（px）
-        // 更可靠的方式：使用固定定位 + transform，但 ECharts 内部会覆盖 style，所以我们在这里返回“固定居中”的坐标
-        // 但是 ECharts 的 position 回调无法直接设置 fixed，所以需要结合 CSS 的 !important 覆盖。
-        // 所以我们在 CSS 中已经做了强制 fixed + 居中，这里返回任意值即可，CSS 会覆盖。
-        // 不过返回 [0,0] 可能导致闪动，我们返回容器中心附近避免计算偏移。
-        return [size.viewWidth / 2, size.viewHeight / 2];
+        const chartDom = document.getElementById('chart'); // 或者 dom.parentNode
+        const chartRect = chartDom.getBoundingClientRect();
+        
+        const contentWidth = size.contentWidth;
+        const contentHeight = size.contentHeight;
+
+        // 计算屏幕中心相对于图表容器的坐标
+        const centerX = (window.innerWidth / 2) - chartRect.left;
+        const centerY = (window.innerHeight / 2) - chartRect.top;
+
+        // 减去悬浮窗自身宽高的一半，使其中心对准屏幕中心
+        return [
+            centerX - contentWidth / 2,
+            centerY - contentHeight / 2
+        ];
     }
     // 桌面端返回默认位置（跟随鼠标）
     return [point[0] + 15, point[1] + 15];
@@ -730,17 +703,17 @@ function drawCharts(){
         }
     }
 
-    // 关键修改：加入 tooltip.position 使用自定义函数让手机端居中
+    // 关键配置：加入 confine: true 和 position: getMobileCenteredPosition
     const tooltipOption = {
         trigger: 'axis',
+        confine: true, // 限制在容器内，防止溢出
         formatter: function(params) { return tooltipFormatter(params, 'delta'); },
-        // 加上 position 函数，在移动端返回容器中心坐标，并用 CSS 固定定位接管
-        position: getMobileCenteredPosition,
-        // 移动端提示框背景不透明
+        position: getMobileCenteredPosition, // 使用自定义居中函数
         backgroundColor: 'rgba(255,255,255,0.96)',
         borderColor: '#ffd1dc',
         borderWidth: 1,
-        textStyle: { color: '#333', fontSize: 12 }
+        textStyle: { color: '#333', fontSize: 12 },
+        extraCssText: 'box-shadow: 0 4px 20px rgba(0,0,0,0.15); border-radius: 8px; z-index: 9999;'
     };
 
     myChart.setOption({
