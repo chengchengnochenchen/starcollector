@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>星品观察台 - 历史数据看板</title>
+<title>星品观察台 - 历史数据看板（手机悬浮窗居中适配）</title>
 <script src="https://fastly.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 <style>
 :root{--primary:#ff6b81;--secondary:#ff9a9e;--bg:#fff0f5;--text:#333;--highlight-bg:#fff0f5}
@@ -49,8 +49,24 @@ tr:hover{background-color:#fff5f7}
 .date-cell{color:#d6336c}
 .date-cell.today-date{color:#ff6b81;font-weight:bold;text-shadow:0 0 2px rgba(255,107,129,.3)}
 .weekday-text{color:#999;font-size:13px;margin-left:4px}
-.points-tag {display:inline-block;margin-top:4px;padding:1px 6px;background-color:#fff0f5;color:#ff6b81;font-size:11px;border-radius:8px;border:1px solid #ffd1dc;font-weight:normal;}
-tr.muzhicheng-row .points-tag {background-color:#ff9a9e;color:#fff;border-color:#ff9a9e;}
+
+.points-tag {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 1px 6px;
+    background-color: #fff0f5;
+    color: #ff6b81;
+    font-size: 11px;
+    border-radius: 8px;
+    border: 1px solid #ffd1dc;
+    font-weight: normal;
+}
+tr.muzhicheng-row .points-tag {
+    background-color: #ff9a9e;
+    color: #fff;
+    border-color: #ff9a9e;
+}
+
 .recent-delta-box{margin:0 auto 20px auto;max-width:400px;padding:15px 20px;background:#fffafb;border:1px dashed var(--primary);border-radius:8px}
 .recent-delta-title{font-size:14px;font-weight:bold;color:var(--primary);margin-bottom:10px;text-align:center}
 .recent-delta-table{width:100%;margin-bottom:0}
@@ -73,21 +89,32 @@ h1{font-size:20px;margin-top:10px}
 .recent-delta-table th,.recent-delta-table td{font-size:11px;padding:6px 2px}
 .filter-box input[type="text"]{width:160px;font-size:13px}
 .filter-box button{font-size:13px;padding:8px 12px}
+
 th{font-size:11px!important;padding:8px 2px;white-space:nowrap;font-weight:bold}
 td{padding:8px 2px}
 .col-brand-star{padding-left:2px;padding-right:2px}
 .col-brand-star .merged-cell,
-td:first-child .merged-cell{flex-direction:column!important;align-items:center!important;gap:2px!important;justify-content:center!important;}
+td:first-child .merged-cell{
+    flex-direction:column!important;
+    align-items:center!important;
+    gap:2px!important;
+    justify-content:center!important;
+}
 td:first-child .sub-item { display: none; }
-td:first-child .sub-item.rank-up, td:first-child .sub-item.rank-down { display: block; font-size: 10px; margin-top: 2px; }
+td:first-child .sub-item.rank-up,
+td:first-child .sub-item.rank-down { display: block; font-size: 10px; margin-top: 2px; }
+
 .brand-name{font-size:12px;text-align:center;word-break:break-all;line-height:1.2}
 .star-name{font-size:11px;display:block;text-align:center;margin-top:2px;}
 .star-name::before{display:none}
+
 .merged-cell span,.delta-group span,td{white-space:nowrap}
 .count-cell{display:inline-block;text-align:right}
 .count-value{font-size:13px;min-width:auto;text-align:right}
+
 .points-tag { font-size: 10px; padding: 0px 4px; margin-top: 2px; border-radius: 6px; }
 .diff-text { font-size: 10px !important; margin-top: 1px !important; color: #bbb !important; }
+
 .delta-group{display:flex;flex-direction:column;gap:2px;font-size:11px;align-items:center}
 .delta-divider{display:none}
 .delta-group span:nth-child(1)::before{content:"时 ";color:#999;font-size:10px;font-weight:normal}
@@ -95,12 +122,52 @@ td:first-child .sub-item.rank-up, td:first-child .sub-item.rank-down { display: 
 .date-cell{font-size:11px}
 tr:hover{background-color:transparent}
 tr.muzhicheng-row:hover{background-color:var(--highlight-bg)}
-/* 手机端隐藏图表，防止卡死 */
-.chart-control, #chart, #totalChart { display: none; }
+
+/* ===== 手机端 ECharts 悬浮窗居中适配 ===== */
+.echarts-tooltip {
+    position: fixed !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    max-width: 90vw !important;
+    width: auto !important;
+    white-space: nowrap !important;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15) !important;
+    border-radius: 10px !important;
+    padding: 12px 16px !important;
+    font-size: 13px !important;
+    background: rgba(255,255,255,0.96) !important;
+    border: 1px solid #ffd1dc !important;
+    z-index: 99999 !important;
+    pointer-events: none !important;
+}
 }
 
 #chart,#totalChart{width:100%;height:400px;margin-top:10px;background:#fff}
 #totalChart{margin-top:20px;border-top:1px dashed #ffd1dc;padding-top:20px}
+
+/* 强制 ECharts 提示框在移动端居中（全局覆盖） */
+@media (max-width: 768px) {
+    div[style*="position: absolute"] .echarts-tooltip,
+    .echarts-tooltip {
+        position: fixed !important;
+        left: 50% !important;
+        top: 50% !important;
+        transform: translate(-50%, -50%) !important;
+        max-width: 92vw !important;
+        white-space: nowrap !important;
+        box-shadow: 0 8px 30px rgba(255,107,129,0.25) !important;
+        border-radius: 12px !important;
+        padding: 12px 18px !important;
+        font-size: 13px !important;
+        background: #fff !important;
+        border: 1px solid #ffb6c1 !important;
+        z-index: 999999 !important;
+        pointer-events: none !important;
+        opacity: 1 !important;
+        transition: none !important;
+    }
+}
 </style>
 </head>
 <body>
@@ -148,40 +215,29 @@ tr.muzhicheng-row:hover{background-color:var(--highlight-bg)}
 <div id="totalChart"></div>
 </div>
 <script>
-// 判断是否为移动端（宽度小或触屏）
-const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+function generateWatermark(){const canvas=document.getElementById('watermark-layer');const ctx=canvas.getContext('2d');const dpr=window.devicePixelRatio||1;canvas.width=window.innerWidth*dpr;canvas.height=window.innerHeight*dpr;canvas.style.width=window.innerWidth+'px';canvas.style.height=window.innerHeight+'px';ctx.scale(dpr,dpr);ctx.clearRect(0,0,canvas.width,canvas.height);const text='脆升升举起来';ctx.font='16px "Microsoft YaHei"';ctx.fillStyle='#ff6b81';ctx.textAlign='center';ctx.textBaseline='middle';const width=window.innerWidth,height=window.innerHeight;const xGap=140,yGap=100,angle=-15*Math.PI/180;for(let y=-height;y<height*2;y+=yGap){for(let x=-width;x<width*2;x+=xGap){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillText(text,0,0);ctx.restore()}}}
+window.addEventListener('resize',generateWatermark);generateWatermark();
+let allData=[],snapshotsMap={};let myChart=echarts.init(document.getElementById('chart'));let totalChart=echarts.init(document.getElementById('totalChart'));
+window.addEventListener('resize',()=>{myChart.resize();totalChart.resize()});
 
-function generateWatermark(){
-    if(isMobile) return; // 移动端跳过水印，直接省一半性能
-    const canvas=document.getElementById('watermark-layer');
-    const ctx=canvas.getContext('2d');
-    const dpr=window.devicePixelRatio||1;
-    canvas.width=window.innerWidth*dpr;
-    canvas.height=window.innerHeight*dpr;
-    canvas.style.width=window.innerWidth+'px';
-    canvas.style.height=window.innerHeight+'px';
-    ctx.scale(dpr,dpr);
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    const text='脆升升举起来';
-    ctx.font='16px "Microsoft YaHei"';
-    ctx.fillStyle='#ff6b81';
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    const width=window.innerWidth,height=window.innerHeight;
-    const xGap=140,yGap=100,angle=-15*Math.PI/180;
-    for(let y=-height;y<height*2;y+=yGap){
-        for(let x=-width;x<width*2;x+=xGap){
-            ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillText(text,0,0);ctx.restore();
-        }
+// ========== ECharts 手机端提示框强制居中 (通过 tooltip 配置) ==========
+// 针对移动端动态修改 tooltip 位置，让悬浮窗始终居中。
+// 由于 ECharts 原生 tooltip 的 position 可以通过回调函数控制，
+// 我们在配置中统一使用一个 position 函数来检测移动端并返回居中坐标。
+function getMobileCenteredPosition(point, params, dom, rect, size) {
+    // 判断是否为移动端（宽度 <= 768）
+    if (window.innerWidth <= 768) {
+        // 返回相对容器居中的坐标，需要结合容器尺寸计算
+        // 由于 tooltip 默认是 absolute 定位在容器内，我们通过固定定位让它居中于屏幕
+        // 但 ECharts 的 position 回调返回的是相对于容器的坐标（px）
+        // 更可靠的方式：使用固定定位 + transform，但 ECharts 内部会覆盖 style，所以我们在这里返回“固定居中”的坐标
+        // 但是 ECharts 的 position 回调无法直接设置 fixed，所以需要结合 CSS 的 !important 覆盖。
+        // 所以我们在 CSS 中已经做了强制 fixed + 居中，这里返回任意值即可，CSS 会覆盖。
+        // 不过返回 [0,0] 可能导致闪动，我们返回容器中心附近避免计算偏移。
+        return [size.viewWidth / 2, size.viewHeight / 2];
     }
-}
-
-let allData=[],snapshotsMap={};
-let myChart=null, totalChart=null;
-if(!isMobile){
-    myChart=echarts.init(document.getElementById('chart'));
-    totalChart=echarts.init(document.getElementById('totalChart'));
-    window.addEventListener('resize',()=>{myChart.resize();totalChart.resize()});
+    // 桌面端返回默认位置（跟随鼠标）
+    return [point[0] + 15, point[1] + 15];
 }
 
 function safeParseInt(val) {
@@ -195,48 +251,25 @@ function parseDateStr(str) {
     let s = str.replace(/[^0-9]/g, ' ').trim().replace(/\s+/g, ' ');
     let parts = s.split(' ');
     if (parts.length < 3) return null;
+
     let year = parts[0];
     let month = (parts[1] || '1').padStart(2, '0');
     let day = (parts[2] || '1').padStart(2, '0');
     let hour = (parts[3] || '0').padStart(2, '0');
     let minute = (parts[4] || '0').padStart(2, '0');
     let second = (parts[5] || '0').padStart(2, '0');
-    if (hour === '24') { hour = '00'; day = String(parseInt(day, 10) + 1).padStart(2, '0'); }
-    let d = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
+
+    if (hour === '24') {
+        hour = '00';
+        day = String(parseInt(day, 10) + 1).padStart(2, '0');
+    }
+
+    let finalStr = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
+    let d = new Date(finalStr);
     return isNaN(d.getTime()) ? null : d;
 }
 
-// 使用 jsDelivr 的 GitHub 镜像来拉取，国内手机网络极快
-async function fetchRawCSV(repo, owner){
-    const rawUrl = `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/board.csv?t=${new Date().getTime()}`;
-    const res = await fetch(rawUrl);
-    if(!res.ok) throw new Error('请求失败');
-    const text = await res.text();
-    const lines = text.trim().split('\n');
-    const header = lines[0].replace(/^\uFEFF/,'');
-    const headersArr = header.split(',');
-    const dataLines = lines.slice(1);
-    
-    // 关键优化：如果是手机端，只解析最后几千行中的一部分
-    let startIndex = 0;
-    if (isMobile) {
-        // 手机端数据量控制：只解析最后 3500 行（足够展示最近几天的数据），不卡顿
-        startIndex = Math.max(0, dataLines.length - 3500);
-    }
-
-    const result = [];
-    for(let i=startIndex; i<dataLines.length; i++){
-        if(!dataLines[i].trim()) continue;
-        const values = dataLines[i].split(',');
-        const obj = {};
-        for(let j=0; j<headersArr.length; j++){
-            obj[headersArr[j]] = (values[j]||'').trim();
-        }
-        result.push(obj);
-    }
-    return result;
-}
-
+async function fetchRawCSV(repo,owner){const apiUrl=`https://api.github.com/repos/${owner}/${repo}/contents/board.csv?t=${new Date().getTime()}`;const res=await fetch(apiUrl,{headers:{'Accept':'application/vnd.github.v3.raw'}});if(!res.ok)throw new Error('API请求失败');const text=await res.text();const lines=text.trim().split('\n');const header=lines[0].replace(/^\uFEFF/,'');const dataLines=lines.slice(1);if(dataLines.length===0)return[];const headersArr=header.split(',');return dataLines.map(line=>{const values=line.split(',');const obj={};headersArr.forEach((h,i)=>obj[h]=(values[i]||'').trim());return obj})}
 function getWeekday(dateStr,yearStr){if(!dateStr||dateStr==='—')return'';try{const parts=dateStr.split('.');if(parts.length!==2)return'';const month=parseInt(parts[0],10);const day=parseInt(parts[1],10);const year=parseInt(yearStr.split('-')[0],10)||new Date().getFullYear();const d=new Date(year,month-1,day);const weekdays=['日','一','二','三','四','五','六'];return weekdays[d.getDay()]}catch(e){return''}}
 
 async function loadData(){
@@ -252,6 +285,7 @@ async function loadData(){
         rawData.forEach(row=>{
             const time = row['采集时间'];
             if(!time) return;
+            
             const parsedTime = parseDateStr(time);
             if(!parsedTime) return;
 
@@ -261,8 +295,15 @@ async function loadData(){
             const stdDateStr = `${y}-${m}-${d}`;
 
             if(!snapshotsMap[time]) {
-                snapshotsMap[time] = { time: time, date: stdDateStr, period: row['周期'], rows: [], parsedDate: parsedTime };
+                snapshotsMap[time] = {
+                    time: time, 
+                    date: stdDateStr, 
+                    period: row['周期'], 
+                    rows: [], 
+                    parsedDate: parsedTime
+                };
             }
+            
             snapshotsMap[time].rows.push({
                 id: row['条目ID'] ? row['条目ID'].trim() : '',
                 rank: safeParseInt(row['排名']),
@@ -276,17 +317,15 @@ async function loadData(){
         
         allData = Object.values(snapshotsMap).sort((a,b)=> a.parsedDate - b.parsedDate);
         
-        // 渲染表格
+        initDatePicker();
         renderRecentDelta();
         renderHourlyDelta();
         renderDailyDelta();
         updateView();
-        
-        if(!isMobile) generateWatermark();
     } catch(e) {
         console.error("加载数据失败",e);
         document.getElementById('lastUpdateTime').innerHTML='<span style="color:red;">数据加载失败，请刷新或稍后重试</span>';
-        document.querySelector('#dataTable tbody').innerHTML='<tr><td colspan="5" style="color:red;padding:20px">请求异常。</td></tr>';
+        document.querySelector('#dataTable tbody').innerHTML='<tr><td colspan="5" style="color:red;padding:20px">请求异常。如果持续失败，可能是 GitHub API 频率限制，请稍后再试。</td></tr>';
     }
 }
 
@@ -301,6 +340,7 @@ function getPrevDate(dateStr) {
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
 }
+
 function getNextDate(dateStr) {
     const d = new Date(dateStr + 'T00:00:00');
     d.setDate(d.getDate() + 1);
@@ -313,6 +353,7 @@ function getNextDate(dateStr) {
 function renderDailyDelta(){
     const tbody = document.querySelector('#dailyDeltaTable tbody');
     tbody.innerHTML = '';
+
     const dayGroups = {};
     allData.forEach(snap => {
         if (!dayGroups[snap.date]) dayGroups[snap.date] = [];
@@ -326,6 +367,7 @@ function renderDailyDelta(){
     }
 
     const dailyStats = [];
+
     for (let i = 0; i < sortedDates.length; i++) {
         const date = sortedDates[i];
         const snapsOfDay = dayGroups[date];
@@ -333,6 +375,7 @@ function renderDailyDelta(){
 
         let finalRow = lastSnapOfDay.rows.find(r => r.star.includes('穆祉丞'));
         if (!finalRow) continue;
+
         let finalCount = finalRow.count;
         let dayEndTimeStr = lastSnapOfDay.time;
 
@@ -341,7 +384,9 @@ function renderDailyDelta(){
             const firstSnapOfNextDay = dayGroups[nextDate][0];
             const timeParts = firstSnapOfNextDay.time.split(' ')[1].split(':');
             const hour = parseInt(timeParts[0], 10);
-            if (hour === 0) {
+            const minute = parseInt(timeParts[1], 10);
+
+            if (hour === 0 && minute <= 5) {
                 const crossDayRow = firstSnapOfNextDay.rows.find(r => r.star.includes('穆祉丞'));
                 if (crossDayRow) {
                     finalCount = crossDayRow.count;
@@ -356,10 +401,13 @@ function renderDailyDelta(){
             const firstSnapOfThisDay = snapsOfDay[0];
             const timeParts = firstSnapOfThisDay.time.split(' ')[1].split(':');
             const hour = parseInt(timeParts[0], 10);
-            if (hour === 0) {
+            const minute = parseInt(timeParts[1], 10);
+
+            if (hour === 0 && minute <= 5) {
                 const crossDayRow = firstSnapOfThisDay.rows.find(r => r.star.includes('穆祉丞'));
                 if (crossDayRow) prevCount = crossDayRow.count;
             }
+
             if (prevCount === null) {
                 const prevDaySnaps = dayGroups[prevDate];
                 const prevLastSnap = prevDaySnaps[prevDaySnaps.length - 1];
@@ -381,7 +429,15 @@ function renderDailyDelta(){
             else if (delta < 0) { deltaStr = `${delta.toLocaleString()}`; colorClass = 'down-day'; }
             else { deltaStr = '0'; }
         }
-        dailyStats.push({ date: date, count: finalCount, delta: delta, deltaStr: deltaStr, colorClass: colorClass, timeStr: dayEndTimeStr });
+
+        dailyStats.push({
+            date: date,
+            count: finalCount,
+            delta: delta,
+            deltaStr: deltaStr,
+            colorClass: colorClass,
+            timeStr: dayEndTimeStr
+        });
     }
 
     dailyStats.sort((a,b) => a.date > b.date ? -1 : 1);
@@ -395,25 +451,25 @@ function renderDailyDelta(){
     let html = '';
     recent7.forEach(stat => {
         const displayDate = stat.date.substring(5).replace('-','.');
-        html += `<tr><td>${displayDate}</td><td>${stat.count.toLocaleString()}</td><td class="${stat.colorClass}">${stat.deltaStr}</td></tr>`;
+        html += `<tr>
+            <td>${displayDate}</td>
+            <td>${stat.count.toLocaleString()}</td>
+            <td class="${stat.colorClass}">${stat.deltaStr}</td>
+        </tr>`;
     });
     tbody.innerHTML = html;
 }
 
-function initDatePicker(){
-    const picker=document.getElementById('datePicker');
-    const dates=new Set();
-    allData.forEach(s=>dates.add(s.date));
-    const sortedDates=Array.from(dates).sort().reverse();
-    if(sortedDates.length>0){ picker.max=sortedDates[0]; picker.min=sortedDates[sortedDates.length-1]; picker.value=sortedDates[0]; }
-}
+function initDatePicker(){const picker=document.getElementById('datePicker');const dates=new Set();allData.forEach(s=>dates.add(s.date));const sortedDates=Array.from(dates).sort().reverse();if(sortedDates.length>0){picker.max=sortedDates[0];picker.min=sortedDates[sortedDates.length-1];picker.value=sortedDates[0]}}
 
 function updateView(){
     if(allData.length===0)return;
     const keyword=document.getElementById('searchInput').value.trim();
     const currentSnapshot=allData[allData.length-1];
     const todaySnapshots=allData.filter(s=>s.date===currentSnapshot.date);
+    
     const todayZeroSnapshot = todaySnapshots[0];
+
     const prevSnapshot=allData.length>1?allData[allData.length-2]:null;
     
     document.getElementById('lastUpdateTime').textContent=`最新采集时间：${currentSnapshot.time}`;
@@ -429,7 +485,10 @@ function updateView(){
     for(let i=0; i<todaySnapshots.length; i++){
         const snap = todaySnapshots[i];
         const snapHour = parseInt(snap.time.split(' ')[1].split(':')[0], 10);
-        if(snapHour === currHour){ baselineSnapshot = snap; break; }
+        if(snapHour === currHour){
+            baselineSnapshot = snap;
+            break;
+        }
     }
 
     let hourBaseline = baselineSnapshot;
@@ -447,8 +506,13 @@ function updateView(){
     const sortedRows = [...currentSnapshot.rows].sort((a,b)=>a.rank - b.rank);
     const rankDiffMap = {};
     for(let i=0; i<sortedRows.length; i++){
-        if(i === 0) { rankDiffMap[sortedRows[i].id] = null; }
-        else { rankDiffMap[sortedRows[i].id] = sortedRows[i-1].count - sortedRows[i].count; }
+        if(i === 0) {
+            rankDiffMap[sortedRows[i].id] = null;
+        } else {
+            const prevRow = sortedRows[i-1];
+            const currRow = sortedRows[i];
+            rankDiffMap[currRow.id] = prevRow.count - currRow.count;
+        }
     }
 
     currentSnapshot.rows.forEach(row=>{
@@ -483,8 +547,12 @@ function updateView(){
                 if(diff>0){dayDelta=`+${diff}`;dayClass='up-day'}
                 else if(diff<0){dayDelta=`${diff}`;dayClass='down-day'}
                 else{dayDelta='0';dayClass=''}
-            } else { dayDelta=`+${row.count}`;dayClass='up-day'; }
-        } else { dayDelta=`+${row.count}`;dayClass='up-day'; }
+            } else {
+                dayDelta=`+${row.count}`;dayClass='up-day';
+            }
+        } else {
+            dayDelta=`+${row.count}`;dayClass='up-day';
+        }
         
         const weekday=getWeekday(row.announcement_date,currentSnapshot.time);
         const dateDisplay=weekday?`${row.announcement_date}<span class="weekday-text">${weekday}</span>`:row.announcement_date;
@@ -510,35 +578,45 @@ function updateView(){
                 const d2 = new Date(2000, currM - 1, currD);
                 const dayDiff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
                 const dayIndex = dayDiff + 1; 
+                
                 if (dayIndex === 1 || dayIndex === 2 || dayIndex === 3) pts = 1;
                 else if (dayIndex === 4 || dayIndex === 5 || dayIndex === 6) pts = 2;
                 else if (dayIndex === 7) pts = 3;
             }
         }
         
-        let pointsHtml = pts > 0 ? `<div class="points-tag">+${pts}</div>` : '';
+        let pointsHtml = '';
+        if (pts > 0) {
+            pointsHtml = `<div class="points-tag">+${pts}</div>`;
+        }
         
         tbodyHtml+=`<tr ${trClass}>
             <td><div class="merged-cell"><span class="rank-num">${row.rank}</span><span class="sub-item ${rankClass}">${rankChange}</span></div></td>
-            <td><span class="${dateCellClass}" style="display:block;">${row.announcement_date}</span>${pointsHtml}</td>
+            <td>
+                <span class="${dateCellClass}" style="display:block;">${row.announcement_date}</span>
+                ${pointsHtml}
+            </td>
             <td class="col-brand-star"><div class="merged-cell"><span class="brand-name">${row.brand}</span><span class="star-name">${row.star}</span></div></td>
-            <td><div class="count-cell"><span class="count-value">${row.count.toLocaleString()}</span>${diffDisplay}</div></td>
+            <td>
+                <div class="count-cell">
+                    <span class="count-value">${row.count.toLocaleString()}</span>
+                    ${diffDisplay}
+                </div>
+            </td>
             <td><div class="delta-group"><span class="hour-val ${hourClass}">${hourDelta}</span><span class="delta-divider">/</span><span class="day-val ${dayClass}">${dayDelta}</span></div></td>
         </tr>`;
     });
     tbody.innerHTML=tbodyHtml;
-    if(!isMobile) drawCharts();
+    drawCharts();
 }
 
 function drawCharts(){
-    if(!myChart || !totalChart) return;
-    
     const selectedDate=document.getElementById('datePicker').value;
     if(!selectedDate)return;
     const keyword=document.getElementById('searchInput').value.trim();
     const timeX=Array.from({length:25},(_,i)=>i.toString());
-    const daySnapshots = allData.filter(s => s.date === selectedDate);
     
+    const daySnapshots = allData.filter(s => s.date === selectedDate);
     if(daySnapshots.length < 1){
         const emptyOption={title:{text:"当日暂无数据",left:'center',top:'center',textStyle:{color:'#999',fontSize:16,fontWeight:'normal'}}};
         myChart.setOption(emptyOption,true);totalChart.setOption(emptyOption,true);return;
@@ -555,7 +633,9 @@ function drawCharts(){
             curr.rows.forEach(row => {
                 const star = row.star;
                 if(!totalMap[star]) totalMap[star] = {};
-                if (totalMap[star][axisHour] === undefined) totalMap[star][axisHour] = row.count;
+                if (totalMap[star][axisHour] === undefined) {
+                    totalMap[star][axisHour] = row.count;
+                }
             });
         });
 
@@ -570,13 +650,16 @@ function drawCharts(){
         for(let star in totalMap){
             if(!deltaMap[star]) deltaMap[star] = {};
             if (totalMap[star][0] !== undefined) deltaMap[star][0] = 0;
+
             for(let h=1; h<=24; h++){
                 if (totalMap[star][h] !== undefined) {
                     let prevCount = totalMap[star][h-1];
                     if (prevCount !== undefined) {
                         let diff = totalMap[star][h] - prevCount;
                         deltaMap[star][h] = diff >= 0 ? diff : 0;
-                    } else { deltaMap[star][h] = null; }
+                    } else {
+                        deltaMap[star][h] = null;
+                    }
                 }
             }
         }
@@ -595,8 +678,11 @@ function drawCharts(){
     for(let star in currDayData.deltaMap) deltaSeriesMapArr[star] = Array.from({length:25},(_,i)=>currDayData.deltaMap[star][i]!==undefined?currDayData.deltaMap[star][i]:null);
 
     let highlightStar = null;
-    if (keyword && keyword !== '穆祉丞') { highlightStar = Object.keys(totalSeriesMapArr).find(s => s.includes(keyword)); } 
-    else { highlightStar = Object.keys(totalSeriesMapArr).find(s => s.includes('穆祉丞')); }
+    if (keyword && keyword !== '穆祉丞') {
+        highlightStar = Object.keys(totalSeriesMapArr).find(s => s.includes(keyword));
+    } else {
+        highlightStar = Object.keys(totalSeriesMapArr).find(s => s.includes('穆祉丞'));
+    }
 
     const topStars = Object.keys(totalSeriesMapArr).map(star => {
         let latestVal = 0;
@@ -609,30 +695,57 @@ function drawCharts(){
         return { star, val: latestVal };
     }).sort((a, b) => b.val - a.val).slice(0, 10).map(item => item.star);
 
-    if (highlightStar && !topStars.includes(highlightStar)) { topStars.push(highlightStar); }
+    if (highlightStar && !topStars.includes(highlightStar)) {
+        topStars.push(highlightStar);
+    }
 
     const deltaSeries = [];
     const totalSeries = [];
+    
     topStars.forEach(star => {
         const isMain = (star === highlightStar);
-        if (deltaSeriesMapArr[star]) deltaSeries.push(createLineOption(star, deltaSeriesMapArr[star], isMain));
-        if (totalSeriesMapArr[star]) totalSeries.push(createLineOption(star, totalSeriesMapArr[star], isMain));
+        if (deltaSeriesMapArr[star]) {
+            deltaSeries.push(createLineOption(star, deltaSeriesMapArr[star], isMain));
+        }
+        if (totalSeriesMapArr[star]) {
+            totalSeries.push(createLineOption(star, totalSeriesMapArr[star], isMain));
+        }
     });
 
     if (highlightStar && highlightStar.includes('穆祉丞')) {
         if (prevDayData.deltaMap[highlightStar]) {
             const prevDeltaArr = Array.from({length:25},(_,i)=>prevDayData.deltaMap[highlightStar][i]!==undefined?prevDayData.deltaMap[highlightStar][i]:null);
             deltaSeries.push({
-                name: highlightStar + ' (昨日)', type: 'line', data: prevDeltaArr, smooth: false,
-                symbol: 'circle', symbolSize: 3, z: 5, connectNulls: false,
-                lineStyle: { color: '#ffb6c1', width: 1.5 }, itemStyle: { color: '#ffb6c1' }
+                name: highlightStar + ' (昨日)',
+                type: 'line',
+                data: prevDeltaArr,
+                smooth: false,
+                symbol: 'circle',
+                symbolSize: 3,
+                z: 5,
+                connectNulls: false,
+                lineStyle: { color: '#ffb6c1', width: 1.5 },
+                itemStyle: { color: '#ffb6c1' }
             });
         }
     }
 
+    // 关键修改：加入 tooltip.position 使用自定义函数让手机端居中
+    const tooltipOption = {
+        trigger: 'axis',
+        formatter: function(params) { return tooltipFormatter(params, 'delta'); },
+        // 加上 position 函数，在移动端返回容器中心坐标，并用 CSS 固定定位接管
+        position: getMobileCenteredPosition,
+        // 移动端提示框背景不透明
+        backgroundColor: 'rgba(255,255,255,0.96)',
+        borderColor: '#ffd1dc',
+        borderWidth: 1,
+        textStyle: { color: '#333', fontSize: 12 }
+    };
+
     myChart.setOption({
         title:{text:'每小时增幅趋势',left:'center',textStyle:{fontSize:16,color:'#666'}},
-        tooltip:{trigger:'axis',formatter: function(params) { return tooltipFormatter(params, 'delta'); }},
+        tooltip: tooltipOption,
         grid:{left:'3%',right:'4%',top:'15%',bottom:'3%',containLabel:true},
         xAxis:{type:'category',data:timeX,boundaryGap:false,axisLine:{lineStyle:{color:'#ff9a9e'}}},
         yAxis:{type:'value',splitLine:{lineStyle:{color:'#ffe3e9'}}},
@@ -641,7 +754,10 @@ function drawCharts(){
     
     totalChart.setOption({
         title:{text:'心动总数曲线',left:'center',textStyle:{fontSize:16,color:'#666'}},
-        tooltip:{trigger:'axis',formatter: function(params) { return tooltipFormatter(params, 'total'); }},
+        tooltip: {
+            ...tooltipOption,
+            formatter: function(params) { return tooltipFormatter(params, 'total'); }
+        },
         grid:{left:'3%',right:'4%',top:'15%',bottom:'3%',containLabel:true},
         xAxis:{type:'category',data:timeX,boundaryGap:false,axisLine:{lineStyle:{color:'#ff9a9e'}}},
         yAxis:{type:'value',splitLine:{lineStyle:{color:'#ffe3e9'}}},
@@ -656,15 +772,23 @@ function createLineOption(starName,data,isMain){
 function tooltipFormatter(params, chartType){
     if(!params||params.length===0)return'';
     let res=params[0].name+'点<br/>';
+    
     const keyword = document.getElementById('searchInput').value.trim();
     const validParams = params.filter(p => p.value !== null && p.value !== undefined);
+    
     validParams.sort((a,b)=> (b.value || 0) - (a.value || 0));
+
     for(let i=0;i<Math.min(validParams.length, 10);i++){
         const p = validParams[i];
         let isMain = p.seriesName.includes('穆祉丞') || (keyword && p.seriesName.includes(keyword));
         let color = p.color || (isMain ? '#ff6b81' : '#999');
         let weight = isMain ? 'bold' : 'normal';
-        let rankPrefix = chartType === 'total' ? (i + 1) + '. ' : '';
+        
+        let rankPrefix = '';
+        if (chartType === 'total') {
+            rankPrefix = (i + 1) + '. ';
+        }
+        
         res += `<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${color};"></span>`;
         res += `<span style="color:${color};font-weight:${weight}">${rankPrefix}${p.seriesName}</span>: ${p.value.toLocaleString()} <br/>`;
     }
