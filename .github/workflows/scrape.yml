@@ -14,15 +14,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - name: Run collector
-env:
-  WEIBO_COOKIE: ${{ secrets.WEIBO_COOKIE }}
-  WEIBO_C: ${{ secrets.WEIBO_C }}
-  WEIBO_FROM: ${{ secrets.WEIBO_FROM }}
-  WEIBO_S: ${{ secrets.WEIBO_S }}
-  WEIBO_GSID: ${{ secrets.WEIBO_GSID }}
-  WEIBO_UID: ${{ secrets.WEIBO_UID }}
+        env:
+          WEIBO_COOKIE: ${{ secrets.WEIBO_COOKIE }}
+          WEIBO_C: ${{ secrets.WEIBO_C }}
+          WEIBO_FROM: ${{ secrets.WEIBO_FROM }}
+          WEIBO_S: ${{ secrets.WEIBO_S }}
+          WEIBO_GSID: ${{ secrets.WEIBO_GSID }}
+          WEIBO_UID: ${{ secrets.WEIBO_UID }}
         run: python collect.py
+
       - name: Commit data
         run: |
           git config user.name "github-actions[bot]"
