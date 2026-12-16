@@ -1,7 +1,7 @@
 name: Manual Weibo Star Board
 
 on:
-  workflow_dispatch: # 仅保留手动和远程 API 触发
+  workflow_dispatch: # 仅保留手动触发
 
 permissions:
   contents: write
@@ -23,7 +23,14 @@ jobs:
           WEIBO_S: ${{ secrets.WEIBO_S }}
           WEIBO_GSID: ${{ secrets.WEIBO_GSID }}
           WEIBO_UID: ${{ secrets.WEIBO_UID }}
-        run: python collect.py
+        run: |
+          echo "Cookie length: ${#WEIBO_COOKIE}"
+          echo "C length: ${#WEIBO_C}"
+          echo "FROM length: ${#WEIBO_FROM}"
+          echo "S length: ${#WEIBO_S}"
+          echo "GSID length: ${#WEIBO_GSID}"
+          echo "UID length: ${#WEIBO_UID}"
+          python collect.py
 
       - name: Commit data
         run: |
