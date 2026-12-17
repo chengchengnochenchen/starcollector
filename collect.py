@@ -11,18 +11,16 @@ ENDPOINT = 'https://api.weibo.cn/2/!/brandengine/new_brand_star'
 CSV_HEADER = ['采集时间', '周期', '排名', '条目ID', '品牌', '明星', '官宣日期', '心动数', '本轮新增', '涨幅(%)']
 BJ_TZ = timezone(timedelta(hours=8))
 
-# 整串 Cookie（长期 SUB + 短期 WBPSESS/XSRF-TOKEN 都在里面）
 LONG_COOKIE = os.environ.get('WEIBO_COOKIE', '').strip()
 
-# 业务参数
 QUERY_C = os.environ.get('WEIBO_C', '').strip()
 QUERY_FROM = os.environ.get('WEIBO_FROM', '').strip()
 QUERY_S = os.environ.get('WEIBO_S', '').strip()
 QUERY_GSID = os.environ.get('WEIBO_GSID', '').strip()
 QUERY_UID = os.environ.get('WEIBO_UID', '').strip()
 
-# 是否在请求前刷新会话（GitHub Actions 下默认关闭，避免被风控刷新坏令牌）
-REFRESH_SESSION = os.environ.get('WEIBO_REFRESH_SESSION', '0') == '1'
+# 默认开启刷新（YML 里设为 1）
+REFRESH_SESSION = os.environ.get('WEIBO_REFRESH_SESSION', '1') == '1'
 
 
 def parse_cookie_str(cookie_str):
@@ -35,7 +33,7 @@ def parse_cookie_str(cookie_str):
 
 
 def refresh_session(cookie_dict):
-    """可选：访问 m.weibo.cn 收集 Set-Cookie 中的新短期令牌"""
+    """访问 m.weibo.cn，从 Set-Cookie 提取新的短期令牌"""
     url = 'https://m.weibo.cn/'
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -63,7 +61,6 @@ def refresh_session(cookie_dict):
 
 
 def get_previous_data_from_csv(csv_path):
-    """从历史 CSV 中提取最后一条快照记录，用于计算本轮增幅"""
     if not csv_path.exists():
         return None, {}
     prev_period = None
@@ -84,10 +81,8 @@ def get_previous_data_from_csv(csv_path):
 
 
 def main():
-    # 1. 组装 Cookie
     cookie_dict = parse_cookie_str(LONG_COOKIE) if LONG_COOKIE else {}
 
-    # 兜底：如果 WEIBO_COOKIE 没配，但把整串 Cookie 放进了其它变量里，也能尝试识别
     if not cookie_dict and QUERY_GSID and '=' in QUERY_GSID and ';' in QUERY_GSID:
         cookie_dict = parse_cookie_str(QUERY_GSID)
 
@@ -96,11 +91,9 @@ def main():
 
     print(f'Cookie loaded, keys: {", ".join(cookie_dict.keys())}')
 
-    # 2. 可选刷新（默认关闭）
     if REFRESH_SESSION:
         cookie_dict = refresh_session(cookie_dict)
 
-    # 3. 组装请求参数
     query = {
         'c': QUERY_C,
         'from': QUERY_FROM,
@@ -126,7 +119,6 @@ def main():
     req = urllib.request.Request(url, headers=headers)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    # 4. 发请求并诊断
     try:
         with opener.open(req, timeout=30) as resp:
             raw_text = resp.read().decode('utf-8', errors='replace')
