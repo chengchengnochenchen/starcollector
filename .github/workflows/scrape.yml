@@ -1,7 +1,7 @@
 name: Manual Weibo Star Board
 
 on:
-  workflow_dispatch: # 仅保留手动触发
+  workflow_dispatch: # 仅手动触发
 
 permissions:
   contents: write
@@ -23,6 +23,7 @@ jobs:
           WEIBO_S: ${{ secrets.WEIBO_S }}
           WEIBO_GSID: ${{ secrets.WEIBO_GSID }}
           WEIBO_UID: ${{ secrets.WEIBO_UID }}
+          WEIBO_REFRESH_SESSION: '1'
         run: |
           echo "Cookie length: ${#WEIBO_COOKIE}"
           echo "C length: ${#WEIBO_C}"
